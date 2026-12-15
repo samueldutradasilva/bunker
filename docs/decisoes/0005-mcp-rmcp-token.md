@@ -1,8 +1,8 @@
 # 0005: O servidor MCP usa o SDK oficial `rmcp` em `/mcp`, com token Bearer por agente
 
-- Status: proposta
+- Status: aceita
 - Data: 2026-12-15
-- Decidido por: agente, aguardando aprovação do usuário
+- Decidido por: agente, aprovado pelo usuário
 - Pesquisa: [2026-12-15-servidor-mcp](../pesquisa/2026-12-15-servidor-mcp.md)
 
 ## Contexto

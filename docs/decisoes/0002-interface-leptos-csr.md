@@ -1,8 +1,8 @@
 # 0002: A interface web é feita em Leptos, como SPA (CSR) servida pelo axum
 
-- Status: proposta
+- Status: aceita
 - Data: 2026-12-15
-- Decidido por: agente, aguardando aprovação do usuário
+- Decidido por: agente, aprovado pelo usuário
 - Pesquisa: [2026-12-15-interface-web-rust](../pesquisa/2026-12-15-interface-web-rust.md)
 
 ## Contexto

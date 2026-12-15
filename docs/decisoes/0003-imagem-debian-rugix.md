@@ -1,8 +1,8 @@
 # 0003: A imagem do SO é Debian estável gerada pelo Rugix Bakery, com atualização A/B pelo Rugix Ctrl
 
-- Status: proposta
+- Status: aceita
 - Data: 2026-12-15
-- Decidido por: agente, aguardando aprovação do usuário
+- Decidido por: agente, aprovado pelo usuário
 - Pesquisa: [2026-12-15-imagem-do-sistema](../pesquisa/2026-12-15-imagem-do-sistema.md)
 
 ## Contexto

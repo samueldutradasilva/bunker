@@ -1,8 +1,8 @@
 # 0004: Apps via `docker compose` (ações) + bollard (leitura); VMs via libvirt/`virsh` + noVNC
 
-- Status: proposta
+- Status: aceita
 - Data: 2026-12-15
-- Decidido por: agente, aguardando aprovação do usuário
+- Decidido por: agente, aprovado pelo usuário
 - Pesquisa: [2026-12-15-conteineres-e-vms](../pesquisa/2026-12-15-conteineres-e-vms.md)
 
 ## Contexto
