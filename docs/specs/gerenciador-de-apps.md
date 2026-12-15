@@ -1,6 +1,6 @@
 # Spec: Gerenciador de apps (V1, marco 1)
 
-- Status: rascunho para revisão do usuário
+- Status: revisada pelo usuário (P25, P26)
 - Data: 2026-12-15
 
 ## Problema
@@ -17,7 +17,7 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 5. Como dono, quero ler os últimos logs de um app e acompanhá-los ao vivo, para entender um problema.
 6. Como dono, quero saber quando o catálogo tem versão nova de um app instalado e atualizar com um comando.
 7. Como dono, quero remover um app escolhendo se apago ou mantenho os dados dele.
-8. Como dono, quero que cada app instalado tenha um endereço HTTPS no Tailscale, para usar o microfone do Escuta e os apps do Bitwarden de fora de casa.
+8. Como dono, quero que cada app instalado tenha um endereço HTTPS próprio no Tailscale (ex.: `https://escuta.<tailnet>.ts.net`), para usar o microfone do Escuta e os apps do Bitwarden de fora de casa.
 9. Como dono, quero que os dados de cada app fiquem numa pasta própria, previsível, para saber o que copiar num backup manual.
 10. Como dono, quero que o Bunker recuse um manifesto que peça poderes perigosos (socket do Docker, modo privilegiado, pastas fora da do app), para que um app não tome conta do servidor.
 11. Como dono, quero que um app que precisa de poderes especiais (o Home Assistant precisa da rede do host) declare isso no manifesto e que eu veja o aviso antes de instalar.
@@ -36,11 +36,11 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 - **Estado** dos apps instalados guardado em arquivo no diretório de dados do Bunker (formato decidido no plano; precisa continuar legível por versões anteriores, por causa do rollback da 0003). O estado real dos contêineres vem sempre do Docker, não do arquivo.
 - **Dados dos apps** em `<raiz-de-dados>/apps/<id>/`; o manifesto só pode montar subpastas dessa pasta.
 - **Uma operação por app por vez:** uma trava por app; um segundo comando recebe "ocupado".
-- **HTTPS dos apps:** o `bunkerd` publica a porta web de cada app pelo `tailscale serve` (HTTPS com certificado do Tailscale). Neste marco, o Tailscale é instalado à mão na VM de testes.
+- **HTTPS dos apps** (decisão 0006): cada app vira um Tailscale Service com nome próprio (`https://<app>.<tailnet>.ts.net`). O `bunkerd` roda `tailscale serve --service=svc:<app> --https=443 127.0.0.1:<porta>` ao instalar e desfaz ao remover. Definir o Service e aprovar o host no painel do Tailscale é feito pelo dono neste marco; o `bunkerd` mostra o passo a passo. Neste marco, o Tailscale é instalado à mão na VM de testes.
 
 ## Stack e comandos
 - Rust estável (edição 2024), tokio, axum, bollard, serde, toml, clap, tracing.
-- Docker Engine e plugin Compose v2 instalados no servidor; Tailscale instalado e logado.
+- Docker Engine e plugin Compose v2 instalados no servidor; Tailscale v1.86 ou mais novo, logado, com a máquina marcada com uma tag e HTTPS ligado no tailnet.
 - `cargo fmt --check`
 - `cargo clippy --all-targets -- -D warnings`
 - `cargo test` (unidade e integração com executor falso; não precisa de Docker)
@@ -92,6 +92,6 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 - Catálogo baixado da internet separado do Bunker: depois da V1.
 - Backups: fora da V1.
 
-## Perguntas em aberto
-1. Endereço HTTPS dos apps: uma porta por app no mesmo nome (`https://bunker.<tailnet>.ts.net:8443`) ou um nome por app? O nome por app depende de um recurso do Tailscale que ainda preciso confirmar; a porta por app funciona hoje.
-2. Licença: MIT ou Apache-2.0 (precisa estar definida no primeiro commit de código).
+## Perguntas resolvidas
+1. Endereço HTTPS: um nome por app via Tailscale Services (usuário, 2026-12-15; decisão 0006).
+2. Licença: Apache-2.0 (usuário, 2026-12-15; decisão 0006).
