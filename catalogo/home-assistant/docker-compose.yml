@@ -1,0 +1,9 @@
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.11.0
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: America/Sao_Paulo
+    volumes:
+      - ./config:/config

@@ -9,3 +9,8 @@ license.workspace = true
 [dependencies]
 serde.workspace = true
 thiserror.workspace = true
+toml.workspace = true
+yaml_serde.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,5 +1,6 @@
 //! Formatos das respostas da API local do `bunkerd`.
 
+use crate::manifesto::{Manifesto, Permissao};
 use serde::{Deserialize, Serialize};
 
 /// Resposta de `GET /saude`: diz se o daemon está de pé.
@@ -13,4 +14,27 @@ pub struct Saude {
 pub struct Versao {
     /// Versão do `bunkerd` que respondeu.
     pub bunkerd: String,
+}
+
+/// Um app do catálogo, como a API mostra (`GET /catalogo`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppDoCatalogo {
+    pub id: String,
+    pub nome: String,
+    pub descricao: String,
+    pub versao: String,
+    pub permissoes: Vec<Permissao>,
+}
+
+impl From<&Manifesto> for AppDoCatalogo {
+    fn from(m: &Manifesto) -> Self {
+        let meta = &m.metadados;
+        Self {
+            id: meta.id.clone(),
+            nome: meta.nome.clone(),
+            descricao: meta.descricao.clone(),
+            versao: meta.versao.clone(),
+            permissoes: meta.permissoes.clone(),
+        }
+    }
 }

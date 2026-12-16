@@ -1,0 +1,25 @@
+# Catálogo
+
+Uma pasta por app, com o mesmo nome do `id`. Cada pasta tem:
+
+- `bunker.toml`: metadados
+  - `id`: letras minúsculas, números e hífen, até 40
+  - `nome`, `descricao`, `versao`
+  - `porta_web`: porta em 127.0.0.1 onde a interface web do app atende
+  - `permissoes` (opcional): `["rede-do-host"]`
+- `docker-compose.yml`: como subir os contêineres
+
+O Bunker recusa manifestos que pedem poder sobre o servidor. Resumo das
+regras (a lista completa está em `crates/bunker-core/src/validacao.rs`):
+
+- só chaves de serviço conhecidas; `privileged`, `cap_add`, `devices`,
+  `labels`, `build`, `env_file` e outras ficam de fora;
+- no topo do compose, só `name` e `services`;
+- volumes só como subpastas da pasta do app (`./dados:/dados`), sem `..`,
+  `~`, variáveis, caminhos absolutos ou volumes nomeados;
+- portas só em `127.0.0.1` (`"127.0.0.1:18080:80"`), e a `porta_web` tem
+  que estar publicada (exceto com `rede-do-host`);
+- `network_mode: host` só com a permissão `rede-do-host`;
+- sem âncoras de mesclagem (`<<`) nem tags YAML (`!reset`, `!override`).
+
+As versões das imagens são fixas. Atualizar um app = mudar a versão aqui.
