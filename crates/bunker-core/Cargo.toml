@@ -1,0 +1,11 @@
+[package]
+name = "bunker-core"
+description = "Tipos e lógica compartilhados entre o bunkerd e a CLI bunker."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
