@@ -144,6 +144,26 @@ fn manifestos_adversariais_sao_recusados() {
             |v| matches!(v, Violacao::VolumeForaDaPasta { .. }),
         ),
         (
+            "tmpfs com origem no servidor",
+            "    volumes:\n      - type: tmpfs\n        source: /var/run/docker.sock\n        target: /s\n",
+            |v| matches!(v, Violacao::SocketDoDocker { .. }),
+        ),
+        (
+            "tmpfs com origem na raiz",
+            "    volumes:\n      - type: tmpfs\n        source: /\n        target: /s\n",
+            |v| matches!(v, Violacao::VolumeForaDaPasta { .. }),
+        ),
+        (
+            "./x sem destino vira volume anônimo",
+            "    volumes:\n      - ./x\n",
+            |v| matches!(v, Violacao::VolumeForaDaPasta { .. }),
+        ),
+        (
+            "ports como texto em vez de lista",
+            "  b:\n    image: x\n    ports: \"0.0.0.0:9000:80\"\n",
+            |v| matches!(v, Violacao::FormatoInvalido { .. }),
+        ),
+        (
             "rede do host sem permissão",
             "    network_mode: host\n",
             |v| matches!(v, Violacao::RedeDoHostSemPermissao { .. }),

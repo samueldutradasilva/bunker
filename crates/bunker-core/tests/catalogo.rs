@@ -64,3 +64,35 @@ fn pasta_do_catalogo_inexistente_e_erro_claro() {
     let erro = Catalogo::carregar(Path::new("/nao/existe")).unwrap_err();
     assert!(erro.to_string().contains("não consegui abrir o catálogo"));
 }
+
+#[test]
+fn arquivos_ou_pastas_que_sao_links_simbolicos_sao_recusados() {
+    let raiz = tempfile::tempdir().unwrap();
+    let fora = tempfile::tempdir().unwrap();
+    // Compose que aponta para fora do catálogo.
+    std::fs::write(fora.path().join("c.yml"), COMPOSE_OK).unwrap();
+    let dir = raiz.path().join("link-arquivo");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("bunker.toml"), meta("link-arquivo")).unwrap();
+    std::os::unix::fs::symlink(fora.path().join("c.yml"), dir.join("docker-compose.yml")).unwrap();
+    // Pasta de app que é um link.
+    app(fora.path(), "link-pasta", &meta("link-pasta"), COMPOSE_OK);
+    std::os::unix::fs::symlink(
+        fora.path().join("link-pasta"),
+        raiz.path().join("link-pasta"),
+    )
+    .unwrap();
+    // Controle.
+    app(raiz.path(), "bom", &meta("bom"), COMPOSE_OK);
+
+    let (catalogo, recusados) = Catalogo::carregar(raiz.path()).unwrap();
+    let ids: Vec<_> = catalogo.apps().map(|m| m.metadados.id.as_str()).collect();
+    assert_eq!(ids, ["bom"]);
+    assert_eq!(recusados.len(), 2, "{recusados:?}");
+    assert!(
+        recusados
+            .iter()
+            .all(|r| r.motivos[0].contains("link simbólico")),
+        "{recusados:?}"
+    );
+}

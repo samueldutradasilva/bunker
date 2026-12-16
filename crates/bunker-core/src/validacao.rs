@@ -221,7 +221,14 @@ pub fn validar(m: &Manifesto) -> Vec<Violacao> {
         }
 
         if let Some(portas) = servico.get("ports") {
-            for porta in portas.as_sequence().into_iter().flatten() {
+            let Some(portas) = portas.as_sequence() else {
+                v.push(Violacao::FormatoInvalido {
+                    onde: format!("serviço {nome}"),
+                    detalhe: "ports precisa ser uma lista".into(),
+                });
+                continue;
+            };
+            for porta in portas {
                 match porta_local(porta) {
                     Some(publicada) => {
                         if publicada == meta.porta_web {
@@ -268,20 +275,25 @@ fn validar_volumes(servico: &str, volumes: &Value, v: &mut Vec<Violacao>) {
             // Forma curta: "origem:destino[:modo]".
             Value::String(s) => match s.split_once(':') {
                 Some((origem, _)) => origem.to_string(),
-                // Sem ":" é um volume anônimo, gerenciado pelo Docker fora
-                // da pasta do app.
-                None => s.clone(),
+                // Sem ":" o Compose cria um volume anônimo, gerenciado pelo
+                // Docker fora da pasta do app (até "./x" vira isso).
+                None => {
+                    v.push(Violacao::VolumeForaDaPasta {
+                        servico: servico.into(),
+                        origem: s.clone(),
+                    });
+                    continue;
+                }
             },
             // Forma longa: { type: bind, source: ..., target: ... }.
             Value::Mapping(m) => {
                 let tipo = m.get("type").and_then(Value::as_str).unwrap_or("");
-                if tipo == "tmpfs" {
+                let origem = m.get("source").and_then(Value::as_str);
+                // tmpfs vive só na memória: aceito, desde que sem origem.
+                if tipo == "tmpfs" && origem.is_none() {
                     continue;
                 }
-                m.get("source")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string()
+                origem.unwrap_or("").to_string()
             }
             outro => resumo(outro),
         };

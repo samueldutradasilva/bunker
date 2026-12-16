@@ -4,7 +4,7 @@
 //! ao carregar; o que falhar fica de fora, com o motivo guardado para o
 //! log. Um manifesto ruim nunca derruba o daemon.
 
-use crate::manifesto::Manifesto;
+use crate::manifesto::{ARQUIVO_COMPOSE, ARQUIVO_METADADOS, Manifesto};
 use crate::validacao::validar;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -65,6 +65,22 @@ impl Catalogo {
     }
 
     fn avaliar(pasta: &Path) -> Result<Manifesto, Vec<String>> {
+        // Um link simbólico faria o Bunker ler um arquivo fora do catálogo.
+        for caminho in [
+            pasta.to_path_buf(),
+            pasta.join(ARQUIVO_METADADOS),
+            pasta.join(ARQUIVO_COMPOSE),
+        ] {
+            let e_link = std::fs::symlink_metadata(&caminho)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false);
+            if e_link {
+                return Err(vec![format!(
+                    "{} é um link simbólico; o catálogo só aceita arquivos e pastas de verdade",
+                    caminho.display()
+                )]);
+            }
+        }
         let m = Manifesto::ler_pasta(pasta).map_err(|e| vec![e.to_string()])?;
         let mut motivos: Vec<String> = validar(&m).iter().map(ToString::to_string).collect();
         let nome_da_pasta = pasta.file_name().and_then(|n| n.to_str()).unwrap_or("");
