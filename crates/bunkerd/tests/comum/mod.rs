@@ -1,0 +1,64 @@
+//! Montagem comum dos testes: catálogo do repositório, pasta de dados
+//! temporária e executor falso.
+
+#![allow(dead_code)]
+
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use bunker_core::catalogo::Catalogo;
+use bunkerd::apps::Gerenciador;
+use bunkerd::apps::executor::ExecutorFalso;
+use http_body_util::BodyExt;
+use std::path::Path;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+pub struct Bancada {
+    pub estado: bunkerd::Estado,
+    pub executor: Arc<ExecutorFalso>,
+    pub dados: tempfile::TempDir,
+}
+
+pub fn catalogo_do_repositorio() -> Arc<Catalogo> {
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo");
+    Arc::new(Catalogo::carregar(&raiz).unwrap().0)
+}
+
+pub fn bancada() -> Bancada {
+    let executor = Arc::new(ExecutorFalso::default());
+    let dados = tempfile::tempdir().unwrap();
+    let gerenciador = Gerenciador::new(catalogo_do_repositorio(), dados.path(), executor.clone());
+    Bancada {
+        estado: bunkerd::Estado {
+            gerenciador: Arc::new(gerenciador),
+        },
+        executor,
+        dados,
+    }
+}
+
+impl Bancada {
+    pub async fn pedir(&self, metodo: Method, caminho: &str) -> (StatusCode, serde_json::Value) {
+        let resposta = bunkerd::rotas(self.estado.clone())
+            .oneshot(
+                Request::builder()
+                    .method(metodo)
+                    .uri(caminho)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = resposta.status();
+        let bytes = resposta.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    pub async fn get(&self, caminho: &str) -> (StatusCode, serde_json::Value) {
+        self.pedir(Method::GET, caminho).await
+    }
+
+    pub async fn post(&self, caminho: &str) -> (StatusCode, serde_json::Value) {
+        self.pedir(Method::POST, caminho).await
+    }
+}

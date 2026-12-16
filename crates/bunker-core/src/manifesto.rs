@@ -85,3 +85,35 @@ impl Manifesto {
         Self::de_textos(&ler(ARQUIVO_METADADOS)?, &ler(ARQUIVO_COMPOSE)?)
     }
 }
+
+impl Manifesto {
+    /// As subpastas `./x` que o compose monta. Só faz sentido depois de
+    /// validado: aqui não se checa nada, só se coleta.
+    pub fn subpastas_de_dados(&self) -> Vec<String> {
+        use yaml_serde::Value;
+        let mut pastas = Vec::new();
+        let servicos = self
+            .compose
+            .get("services")
+            .and_then(Value::as_mapping)
+            .into_iter()
+            .flat_map(|m| m.values());
+        for servico in servicos {
+            let volumes = servico.get("volumes").and_then(Value::as_sequence);
+            for volume in volumes.into_iter().flatten() {
+                let origem = match volume {
+                    Value::String(s) => s.split_once(':').map(|(o, _)| o.to_string()),
+                    Value::Mapping(m) => m.get("source").and_then(Value::as_str).map(String::from),
+                    _ => None,
+                };
+                if let Some(resto) = origem.as_deref().and_then(|o| o.strip_prefix("./")) {
+                    let limpo = resto.trim_end_matches('/').to_string();
+                    if !pastas.contains(&limpo) {
+                        pastas.push(limpo);
+                    }
+                }
+            }
+        }
+        pastas
+    }
+}
