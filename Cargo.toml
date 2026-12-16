@@ -1,0 +1,27 @@
+# Workspace: um "guarda-chuva" que junta vários pacotes (crates) Rust
+# que são compilados e testados juntos.
+[workspace]
+resolver = "3"
+members = ["crates/bunker-core", "crates/bunkerd", "crates/bunker"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+repository = "https://github.com/samueldutradasilva/bunker"
+
+# Versões das dependências em um só lugar; cada crate escolhe as que usa.
+[workspace.dependencies]
+bunker-core = { path = "crates/bunker-core" }
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive", "env"] }
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+thiserror = "2"

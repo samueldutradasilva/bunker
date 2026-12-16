@@ -1,0 +1,17 @@
+[package]
+name = "bunker"
+description = "Linha de comando do Bunker: conversa com o bunkerd pela API local."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bunker-core.workspace = true
+clap.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+bunkerd = { path = "../bunkerd" }
