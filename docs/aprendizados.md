@@ -5,3 +5,6 @@ O validador de manifestos começou recusando chaves perigosas conhecidas. Ao esc
 
 ## Leitura de arquivos segue links simbólicos (2026-12-15)
 `std::fs::read_to_string` e `Path::is_dir` seguem links. O catálogo agora confere `symlink_metadata` antes de ler. A mesma checagem vale para a pasta de dados do app na T03.
+
+## A pasta inteira do app não pode ser montada (2026-12-15)
+Com `.:/x`, um app grava um `.env` na pasta do projeto, e o `docker compose` lê esse arquivo na próxima execução (inclusive variáveis `COMPOSE_*`). O validador agora exige subpasta (`./dados`), o compose instalado fica numa pasta separada que só o Bunker escreve (`<raiz>/compose/<id>/`) e toda chamada passa `--env-file` vazio.
