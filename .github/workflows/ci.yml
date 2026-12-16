@@ -8,15 +8,18 @@ on:
 permissions:
   contents: read
 
+# As ações são fixadas por commit (SHA), não por tag: uma tag pode ser
+# movida para código adulterado, um commit não. O comentário diz a versão.
 jobs:
   verificar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Formatação
         run: cargo fmt --all --check
       - name: Lint
@@ -25,3 +28,13 @@ jobs:
         run: cargo test --all --locked
       - name: Build de release
         run: cargo build --release --locked
+
+  dependencias:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2
+        with:
+          tool: cargo-audit
+      - name: Vulnerabilidades conhecidas (RustSec)
+        run: cargo audit --deny warnings
