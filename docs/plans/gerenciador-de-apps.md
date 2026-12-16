@@ -34,7 +34,7 @@
 - [ ] Validador puro aplica todas as regras da seção Segurança da spec.
 - [ ] Manifesto inválido no catálogo não derruba o `bunkerd`: é omitido e logado.
 - [ ] Os três manifestos reais passam; Home Assistant declara "rede do host".
-**Verificação:** testes de unidade em tabela (válidos e adversariais: socket do Docker, privileged, `..`, link simbólico, caminho absoluto, host network sem permissão, ID inválido); teste de API do catálogo.
+**Verificação:** testes de unidade em tabela (válidos e adversariais: socket do Docker, privileged, `..`, caminho absoluto, host network sem permissão, ID inválido); teste de API do catálogo. Link simbólico na pasta de dados do app só existe na instalação: passou para a T03 (decisão 0007).
 **Segurança:** entrada não confiável (manifesto) — tabela adversarial.
 
 ## T03: Instalar e remover de ponta a ponta (fatia mais arriscada)
@@ -46,6 +46,7 @@
 - [ ] Pasta de dados `<raiz>/apps/<id>/` criada; arquivo de estado versionado.
 - [ ] Falha no meio da instalação desfaz o que foi feito e devolve o motivo em português.
 - [ ] Trava por app: segundo comando no mesmo app recebe "ocupado".
+- [ ] Recusa instalar se algum caminho dentro de `<raiz>/apps/<id>/` for link simbólico; sempre passa `--project-name bunker-<id>` (sobrepõe o `name` do compose).
 **Verificação:** testes com executor falso (sucesso, falha de pull, porta ocupada, concorrência); teste `--ignored` na VM com um app de teste mínimo.
 **Segurança:** subprocesso — teste de que IDs e caminhos nunca chegam a um shell; ID fora do catálogo recusado.
 
