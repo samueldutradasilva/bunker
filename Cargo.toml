@@ -25,3 +25,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 thiserror = "2"
+toml = "1"
+yaml_serde = "0.10"
+tempfile = "3"

@@ -1,0 +1,5 @@
+id = "escuta"
+nome = "Escuta"
+descricao = "Transcrição de áudio auto-hospedada com os modelos Whisper. Nenhum áudio sai do servidor."
+versao = "0.1.0"
+porta_web = 18080

@@ -1,0 +1,6 @@
+id = "home-assistant"
+nome = "Home Assistant"
+descricao = "Automação residencial. Usa a rede do servidor para encontrar os aparelhos da casa."
+versao = "2026.11.0"
+porta_web = 8123
+permissoes = ["rede-do-host"]

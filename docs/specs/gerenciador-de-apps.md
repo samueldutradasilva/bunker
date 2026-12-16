@@ -95,3 +95,8 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 ## Perguntas resolvidas
 1. Endereço HTTPS: um nome por app via Tailscale Services (usuário, 2026-12-15; decisão 0006).
 2. Licença: Apache-2.0 (usuário, 2026-12-15; decisão 0006).
+
+## Atualização 2026-12-15 (T01 e T02)
+- Dependências adicionadas além da stack: `reqwest` e `thiserror` (T01, aprovadas pelo usuário no merge do PR #1); `yaml_serde` (fork mantido do `serde_yaml`, arquivado), `toml` e, nos testes, `tempfile` (T02).
+- O validador passou a usar lista de permitidos (decisão 0007); `labels` não é permitido.
+- Portas de apps só em `127.0.0.1`, para que o acesso seja apenas pelo Tailscale.

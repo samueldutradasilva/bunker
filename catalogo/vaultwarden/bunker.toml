@@ -1,0 +1,5 @@
+id = "vaultwarden"
+nome = "Vaultwarden"
+descricao = "Cofre de senhas compatível com os apps oficiais do Bitwarden."
+versao = "1.37.5"
+porta_web = 18081

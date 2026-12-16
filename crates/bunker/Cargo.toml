@@ -10,6 +10,7 @@ license.workspace = true
 bunker-core.workspace = true
 clap.workspace = true
 reqwest.workspace = true
+serde.workspace = true
 tokio.workspace = true
 thiserror.workspace = true
 

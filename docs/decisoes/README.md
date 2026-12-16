@@ -8,3 +8,4 @@
 | 0004 | Apps via `docker compose` + bollard; VMs via libvirt/virsh + noVNC | agente, aprovado pelo usuário | 2026-12-15 | aceita | [conteineres-e-vms](../pesquisa/2026-12-15-conteineres-e-vms.md) |
 | 0005 | MCP com `rmcp` em `/mcp` e token por agente | agente, aprovado pelo usuário | 2026-12-15 | aceita | [servidor-mcp](../pesquisa/2026-12-15-servidor-mcp.md) |
 | 0006 | Nome HTTPS por app (Tailscale Services); licença Apache-2.0 | usuário | 2026-12-15 | aceita | docs do Tailscale |
+| 0007 | Validador de manifestos por lista de permitidos | agente | 2026-12-15 | aceita | — |
