@@ -5,8 +5,16 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
+fn estado_de_teste() -> bunkerd::Estado {
+    let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo");
+    let (catalogo, _) = bunker_core::catalogo::Catalogo::carregar(&raiz).unwrap();
+    bunkerd::Estado {
+        catalogo: std::sync::Arc::new(catalogo),
+    }
+}
+
 async fn get_json(caminho: &str) -> (StatusCode, serde_json::Value) {
-    let resposta = bunkerd::rotas()
+    let resposta = bunkerd::rotas(estado_de_teste())
         .oneshot(Request::get(caminho).body(Body::empty()).unwrap())
         .await
         .unwrap();
@@ -33,4 +41,18 @@ async fn versao_traz_a_versao_do_bunkerd() {
 async fn rota_inexistente_da_404() {
     let (status, _) = get_json("/nao-existe").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn catalogo_lista_os_apps_com_permissoes() {
+    let (status, corpo) = get_json("/catalogo").await;
+    assert_eq!(status, StatusCode::OK);
+    let ids: Vec<_> = corpo
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["escuta", "home-assistant", "vaultwarden"]);
+    assert_eq!(corpo[1]["permissoes"], serde_json::json!(["rede-do-host"]));
 }
