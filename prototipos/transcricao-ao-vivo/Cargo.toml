@@ -1,0 +1,17 @@
+# PROTÓTIPO DESCARTÁVEL: responde "Nemotron 3.5 streaming é melhor que Whisper small para o Escuta ao vivo em CPU?"
+# Não faz parte do workspace do Bunker.
+[package]
+name = "prototipo-transcricao"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+sherpa-onnx = "=2.0.4"
+piper-phonemize = "1.6.1"
+serde_json = "1.0"
+
+[profile.release]
+debug = false

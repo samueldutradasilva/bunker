@@ -1,0 +1,23 @@
+{
+  "atraso_1a_palavra_mediana_s": 1.5114656829999973,
+  "atraso_1a_palavra_p90_s": 1.8821903850000012,
+  "atraso_final_mediana_s": 70.90904812599999,
+  "atraso_final_p90_s": 112.87398562599999,
+  "audio_s": 128.347125,
+  "carga_s": 1.810725937,
+  "erros": 52,
+  "frases_sem_final": 0,
+  "idioma": "pt-BR",
+  "inventado": [],
+  "motor": "nemotron",
+  "palavras_inventadas_em_60s_de_ruido": 0,
+  "palavras_ref": 221,
+  "processamento_s": 37.602799649000005,
+  "rtf": 0.2929773428816579,
+  "termos_medicos": "5/26",
+  "threads": 2,
+  "transcricao": [
+    "[128.7s] Paciente do sexo masculino sessenta e oito anos internado no Centro de Terapia Intensiva por choque cético de foco pulmonar evolui com que hora da dispensa e saturação do oxigênio ter oitenta e oito por cento em ar ambiente ao exame regular estado geral taque cárdico Takipneico com esterturas crepitantes em base direita pressão arterial de noventa por cinquenta milímetros de mercúrio em uso de nouadenalina lactato arterial de quatro vírgula dois com clearança inferior a dez por cento em seis horas indiciado Peracilina com Tazobaktão após coleta de duas amostras de hemocultura antiga ventilação mecânica em modo pressão controlada com Pib de dez e fração esperada de quarenta por cento mostra acidose metabólica com ânion gap aumentado freatinino subiu de um vírgula um para dois vírgula quatro configurando lesão renal aguda debitur três mililitros nas últimas doze horas suspensa enxaparina profilática pela plaquetô pnia de quarenta e cinco mil ecocardiob de uma beira do leite sem deverdico com função sistórica preservada solicita tomografia de tórax e nova dosagem de procalcetonina amanhã cedo Família orientada sobre a gravidade do quadro e o prognóstico reservado prescrevo de Piro num gramsa de seis em seis horas se dou ou febre Manter cabeceira elevada a trinta graus hesitação com Propofol e Fantanio algo Ra menos dois"
+  ],
+  "wer": 0.23529411764705882
+}
