@@ -16,6 +16,10 @@ struct Opcoes {
     /// Pasta do catálogo de apps.
     #[arg(long, env = "BUNKERD_CATALOGO", default_value = "catalogo")]
     catalogo: PathBuf,
+
+    /// Pasta onde o Bunker guarda o estado e os dados dos apps.
+    #[arg(long, env = "BUNKERD_DADOS", default_value = "/var/lib/bunker")]
+    dados: PathBuf,
 }
 
 #[tokio::main]
@@ -45,7 +49,11 @@ async fn main() -> ExitCode {
     tracing::info!("catálogo com {} apps", catalogo.apps().count());
 
     let estado = bunkerd::Estado {
-        catalogo: Arc::new(catalogo),
+        gerenciador: Arc::new(bunkerd::apps::Gerenciador::new(
+            Arc::new(catalogo),
+            opcoes.dados,
+            Arc::new(bunkerd::apps::executor::ExecutorReal),
+        )),
     };
     let resultado = async {
         let listener = bunkerd::escutar(opcoes.endereco).await?;

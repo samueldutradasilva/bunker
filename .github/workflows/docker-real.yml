@@ -1,0 +1,32 @@
+name: Docker real (VM de testes)
+
+# Roda na VM de testes do dono, por um runner próprio (self-hosted).
+# Só dispara à mão (pela aba Actions ou pela API, por quem tem acesso de
+# escrita). Nunca por pull_request: num repositório público, isso deixaria
+# qualquer pessoa rodar código na máquina de casa.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vm-de-testes
+  cancel-in-progress: false
+
+jobs:
+  docker-real:
+    if: github.repository == 'samueldutradasilva/bunker'
+    runs-on: [self-hosted, linux, bunker-vm]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Rust do usuário do runner no PATH
+        run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Ferramentas
+        run: |
+          cargo --version
+          docker version --format 'Docker {{.Server.Version}}'
+          docker compose version
+      - name: Testes com Docker de verdade
+        run: cargo test -p bunkerd --test docker_real -- --ignored --test-threads=1

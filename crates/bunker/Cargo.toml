@@ -16,3 +16,4 @@ thiserror.workspace = true
 
 [dev-dependencies]
 bunkerd = { path = "../bunkerd" }
+tempfile.workspace = true

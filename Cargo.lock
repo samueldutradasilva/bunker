@@ -146,6 +146,7 @@ dependencies = [
  "clap",
  "reqwest",
  "serde",
+ "tempfile",
  "thiserror",
  "tokio",
 ]
@@ -169,11 +170,15 @@ dependencies = [
  "bunker-core",
  "clap",
  "http-body-util",
+ "serde",
  "serde_json",
+ "tempfile",
+ "thiserror",
  "tokio",
  "tower",
  "tracing",
  "tracing-subscriber",
+ "yaml_serde",
 ]
 
 [[package]]

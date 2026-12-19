@@ -1,0 +1,229 @@
+//! Instalar e remover apps.
+//!
+//! Cada operação segue o mesmo roteiro: conferir o catálogo, pegar a trava
+//! do app, preparar as pastas, chamar o `docker compose` e só então gravar
+//! o estado. Se algo falhar no meio, o que foi feito é desfeito.
+
+use super::estado::{AppInstalado, ArquivoDeEstado};
+use super::executor::{Comando, Executor};
+use super::pastas::{ErroPasta, Pastas};
+use bunker_core::catalogo::Catalogo;
+use bunker_core::manifesto::{ARQUIVO_COMPOSE, Manifesto};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use tokio::sync::OwnedMutexGuard;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ErroApp {
+    #[error("o app \"{0}\" não está no catálogo")]
+    ForaDoCatalogo(String),
+    #[error("o app \"{0}\" já está em outra operação; tente de novo quando ela terminar")]
+    Ocupado(String),
+    #[error("o app \"{0}\" já está instalado")]
+    JaInstalado(String),
+    #[error("o app \"{0}\" não está instalado")]
+    NaoInstalado(String),
+    #[error("{0}")]
+    Pasta(#[from] ErroPasta),
+    #[error("o Docker falhou ao {etapa}: {detalhe}")]
+    Docker {
+        etapa: &'static str,
+        detalhe: String,
+    },
+    #[error("não consegui rodar o docker: {0}")]
+    SemDocker(std::io::Error),
+    #[error("erro ao gravar o estado: {0}")]
+    Estado(std::io::Error),
+}
+
+pub struct Gerenciador {
+    catalogo: Arc<Catalogo>,
+    pastas: Pastas,
+    executor: Arc<dyn Executor>,
+    /// Uma trava por app: duas operações no mesmo app não se atropelam.
+    travas: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Uma trava para o arquivo de estado, que é compartilhado.
+    trava_do_estado: tokio::sync::Mutex<()>,
+}
+
+impl Gerenciador {
+    pub fn new(
+        catalogo: Arc<Catalogo>,
+        raiz: impl Into<PathBuf>,
+        executor: Arc<dyn Executor>,
+    ) -> Self {
+        Self {
+            catalogo,
+            pastas: Pastas::new(raiz),
+            executor,
+            travas: Mutex::default(),
+            trava_do_estado: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    pub fn catalogo(&self) -> &Catalogo {
+        &self.catalogo
+    }
+
+    /// Apps instalados, segundo o arquivo de estado.
+    pub async fn instalados(&self) -> Result<ArquivoDeEstado, ErroApp> {
+        let _t = self.trava_do_estado.lock().await;
+        ArquivoDeEstado::ler(&self.pastas.arquivo_de_estado()).map_err(ErroApp::Estado)
+    }
+
+    pub async fn instalar(&self, id: &str) -> Result<AppInstalado, ErroApp> {
+        let manifesto = self
+            .catalogo
+            .obter(id)
+            .ok_or_else(|| ErroApp::ForaDoCatalogo(id.into()))?
+            .clone();
+        let _trava = self.travar(id)?;
+        if self.instalados().await?.apps.contains_key(id) {
+            return Err(ErroApp::JaInstalado(id.into()));
+        }
+
+        let dados = self.pastas.dados(id);
+        let dados_ja_existiam = std::fs::symlink_metadata(&dados).is_ok();
+        let resultado = self.preparar_e_subir(id, &manifesto).await;
+        if let Err(erro) = resultado {
+            self.desfazer(id, dados_ja_existiam).await;
+            return Err(erro);
+        }
+
+        let instalado = AppInstalado {
+            versao: manifesto.metadados.versao.clone(),
+        };
+        self.alterar_estado(|e| {
+            e.apps.insert(id.into(), instalado.clone());
+        })
+        .await?;
+        Ok(instalado)
+    }
+
+    /// Para os contêineres e esquece o app. Os dados ficam na pasta do app
+    /// (apagar os dados é uma escolha explícita, na T08).
+    pub async fn remover(&self, id: &str) -> Result<(), ErroApp> {
+        if self.catalogo.obter(id).is_none() {
+            return Err(ErroApp::ForaDoCatalogo(id.into()));
+        }
+        let _trava = self.travar(id)?;
+        if !self.instalados().await?.apps.contains_key(id) {
+            return Err(ErroApp::NaoInstalado(id.into()));
+        }
+        self.compose(id, "remover", &["down", "--remove-orphans"])
+            .await?;
+        self.pastas.apagar(&self.pastas.compose(id))?;
+        self.alterar_estado(|e| {
+            e.apps.remove(id);
+        })
+        .await
+    }
+
+    async fn preparar_e_subir(&self, id: &str, manifesto: &Manifesto) -> Result<(), ErroApp> {
+        // Pasta do compose (só o Bunker escreve aqui).
+        let pasta_compose = self
+            .pastas
+            .criar_sem_links(&Path::new("compose").join(id))?;
+        let texto = yaml_serde::to_string(&manifesto.compose).map_err(|e| ErroApp::Docker {
+            etapa: "preparar o compose",
+            detalhe: e.to_string(),
+        })?;
+        std::fs::write(pasta_compose.join(ARQUIVO_COMPOSE), texto).map_err(ErroPasta::Io)?;
+        std::fs::write(pasta_compose.join("vazio.env"), "").map_err(ErroPasta::Io)?;
+
+        // Pasta de dados e cada subpasta montada, sem seguir links.
+        let base = Path::new("apps").join(id);
+        self.pastas.criar_sem_links(&base)?;
+        for sub in manifesto.subpastas_de_dados() {
+            self.pastas.criar_sem_links(&base.join(sub))?;
+        }
+
+        self.compose(id, "baixar as imagens", &["pull"]).await?;
+        self.compose(id, "iniciar", &["up", "-d", "--remove-orphans"])
+            .await
+    }
+
+    /// Desfaz uma instalação que falhou. Erros aqui só vão para o log:
+    /// o erro que interessa ao usuário é o original.
+    async fn desfazer(&self, id: &str, dados_ja_existiam: bool) {
+        if let Err(e) = self
+            .compose(id, "desfazer", &["down", "--remove-orphans"])
+            .await
+        {
+            tracing::warn!("ao desfazer {id}: {e}");
+        }
+        if let Err(e) = self.pastas.apagar(&self.pastas.compose(id)) {
+            tracing::warn!("ao desfazer {id}: {e}");
+        }
+        if !dados_ja_existiam {
+            if let Err(e) = self.pastas.apagar(&self.pastas.dados(id)) {
+                tracing::warn!("ao desfazer {id}: {e}");
+            }
+        }
+    }
+
+    /// Roda `docker compose` sempre com o mesmo projeto, o compose
+    /// instalado, a pasta de dados e um `.env` vazio. O `-p` sobrepõe
+    /// qualquer `name` do compose.
+    async fn compose(&self, id: &str, etapa: &'static str, sub: &[&str]) -> Result<(), ErroApp> {
+        let pasta_compose = self.pastas.compose(id);
+        let mut args: Vec<String> = vec![
+            "compose".into(),
+            "--project-name".into(),
+            format!("bunker-{id}"),
+            "--file".into(),
+            pasta_compose.join(ARQUIVO_COMPOSE).display().to_string(),
+            "--project-directory".into(),
+            self.pastas.dados(id).display().to_string(),
+            "--env-file".into(),
+            pasta_compose.join("vazio.env").display().to_string(),
+        ];
+        args.extend(sub.iter().map(|s| s.to_string()));
+        let saida = self
+            .executor
+            .executar(Comando {
+                programa: "docker".into(),
+                args,
+            })
+            .await
+            .map_err(ErroApp::SemDocker)?;
+        if saida.sucesso {
+            Ok(())
+        } else {
+            Err(ErroApp::Docker {
+                etapa,
+                detalhe: ultimas_linhas(&saida.stderr, 5),
+            })
+        }
+    }
+
+    fn travar(&self, id: &str) -> Result<OwnedMutexGuard<()>, ErroApp> {
+        let trava = self
+            .travas
+            .lock()
+            .unwrap()
+            .entry(id.to_string())
+            .or_default()
+            .clone();
+        trava
+            .try_lock_owned()
+            .map_err(|_| ErroApp::Ocupado(id.into()))
+    }
+
+    async fn alterar_estado(
+        &self,
+        mudar: impl FnOnce(&mut ArquivoDeEstado),
+    ) -> Result<(), ErroApp> {
+        let _t = self.trava_do_estado.lock().await;
+        let caminho = self.pastas.arquivo_de_estado();
+        let mut estado = ArquivoDeEstado::ler(&caminho).map_err(ErroApp::Estado)?;
+        mudar(&mut estado);
+        estado.gravar(&caminho).map_err(ErroApp::Estado)
+    }
+}
+
+fn ultimas_linhas(texto: &str, n: usize) -> String {
+    let linhas: Vec<&str> = texto.trim().lines().collect();
+    linhas[linhas.len().saturating_sub(n)..].join("\n")
+}

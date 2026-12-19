@@ -121,6 +121,21 @@ fn manifestos_adversariais_sao_recusados() {
             |v| matches!(v, Violacao::VolumeForaDaPasta { .. }),
         ),
         (
+            "pasta inteira do app (.)",
+            "    volumes:\n      - .:/app\n",
+            |v| matches!(v, Violacao::VolumeForaDaPasta { .. }),
+        ),
+        (
+            "pasta inteira do app (./)",
+            "    volumes:\n      - ./:/app\n",
+            |v| matches!(v, Violacao::VolumeForaDaPasta { .. }),
+        ),
+        (
+            "pasta inteira do app (././)",
+            "    volumes:\n      - ././:/app\n",
+            |v| matches!(v, Violacao::VolumeForaDaPasta { .. }),
+        ),
+        (
             "pasta do usuário com ~",
             "    volumes:\n      - ~/.ssh:/ssh\n",
             |v| matches!(v, Violacao::VolumeForaDaPasta { .. }),

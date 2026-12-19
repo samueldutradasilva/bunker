@@ -1,0 +1,106 @@
+//! Testes com Docker de verdade. Ficam desligados por padrão e rodam na
+//! VM de testes (runner do GitHub) com:
+//!
+//! ```sh
+//! cargo test -p bunkerd --test docker_real -- --ignored --test-threads=1
+//! ```
+
+use bunker_core::catalogo::Catalogo;
+use bunkerd::apps::Gerenciador;
+use bunkerd::apps::executor::{Comando, Executor, ExecutorReal};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+fn gerenciador(dados: &Path) -> Gerenciador {
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/catalogo-teste");
+    let (catalogo, recusados) = Catalogo::carregar(&raiz).unwrap();
+    assert!(recusados.is_empty(), "{recusados:?}");
+    Gerenciador::new(Arc::new(catalogo), dados, Arc::new(ExecutorReal))
+}
+
+async fn conteineres_do_projeto(projeto: &str) -> Vec<String> {
+    let saida = ExecutorReal
+        .executar(Comando {
+            programa: "docker".into(),
+            args: vec![
+                "ps".into(),
+                "--all".into(),
+                "--filter".into(),
+                format!("label=com.docker.compose.project={projeto}"),
+                "--format".into(),
+                "{{.Names}}".into(),
+            ],
+        })
+        .await
+        .unwrap();
+    assert!(saida.sucesso, "{}", saida.stderr);
+    saida.stdout.lines().map(String::from).collect()
+}
+
+/// GET simples, sem biblioteca: tenta por até 30 s enquanto o contêiner sobe.
+fn http_get(porta: u16) -> String {
+    let limite = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Ok(mut s) = TcpStream::connect(("127.0.0.1", porta)) {
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let _ = s.write_all(b"GET / HTTP/1.0\r\nHost: localhost\r\n\r\n");
+            let mut corpo = String::new();
+            if s.read_to_string(&mut corpo).is_ok() && !corpo.is_empty() {
+                return corpo;
+            }
+        }
+        assert!(
+            Instant::now() < limite,
+            "porta {porta} não respondeu em 30 s"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+#[tokio::test]
+#[ignore = "precisa de Docker; roda na VM de testes"]
+async fn instala_responde_e_remove_com_docker_de_verdade() {
+    let dados = tempfile::tempdir().unwrap();
+    let g = gerenciador(dados.path());
+
+    g.instalar("whoami").await.unwrap();
+    assert_eq!(conteineres_do_projeto("bunker-whoami").await.len(), 1);
+    assert!(http_get(18999).contains("Hostname:"));
+    assert!(dados.path().join("apps/whoami/dados").is_dir());
+
+    g.remover("whoami").await.unwrap();
+    assert!(conteineres_do_projeto("bunker-whoami").await.is_empty());
+    // A porta só escuta em 127.0.0.1, conferido pelo validador; aqui
+    // conferimos que nada ficou de pé depois de remover.
+    assert!(TcpStream::connect(("127.0.0.1", 18999)).is_err());
+}
+
+#[tokio::test]
+#[ignore = "precisa de Docker; roda na VM de testes"]
+async fn imagem_inexistente_falha_e_nao_deixa_rastro() {
+    let dados = tempfile::tempdir().unwrap();
+    let raiz_catalogo = tempfile::tempdir().unwrap();
+    let pasta = raiz_catalogo.path().join("quebrado");
+    std::fs::create_dir(&pasta).unwrap();
+    std::fs::write(
+        pasta.join("bunker.toml"),
+        "id = \"quebrado\"\nnome = \"q\"\ndescricao = \"q\"\nversao = \"0\"\nporta_web = 18998\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pasta.join("docker-compose.yml"),
+        "services:\n  web:\n    image: bunker-teste/imagem-que-nao-existe:0\n    ports:\n      - \"127.0.0.1:18998:80\"\n",
+    )
+    .unwrap();
+    let (catalogo, _) = Catalogo::carregar(raiz_catalogo.path()).unwrap();
+    let g = Gerenciador::new(Arc::new(catalogo), dados.path(), Arc::new(ExecutorReal));
+
+    let erro = g.instalar("quebrado").await.unwrap_err().to_string();
+    assert!(erro.contains("baixar as imagens"), "{erro}");
+    assert!(conteineres_do_projeto("bunker-quebrado").await.is_empty());
+    assert!(!dados.path().join("apps/quebrado").exists());
+    assert!(g.instalados().await.unwrap().apps.is_empty());
+}

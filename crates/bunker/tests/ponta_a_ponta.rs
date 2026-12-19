@@ -9,8 +9,15 @@ use std::sync::Arc;
 async fn bunkerd_de_teste() -> EnderecoLocal {
     let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo");
     let (catalogo, _) = Catalogo::carregar(&raiz).unwrap();
+    // Executor falso: o teste não precisa de Docker.
+    let executor = Arc::new(bunkerd::apps::executor::ExecutorFalso::default());
+    let dados = tempfile::tempdir().unwrap().keep();
     let estado = bunkerd::Estado {
-        catalogo: Arc::new(catalogo),
+        gerenciador: Arc::new(bunkerd::apps::Gerenciador::new(
+            Arc::new(catalogo),
+            dados,
+            executor,
+        )),
     };
     // Porta 0: o sistema escolhe uma livre, para os testes não brigarem.
     let listener = bunkerd::escutar(EnderecoLocal::na_porta(0)).await.unwrap();
@@ -54,4 +61,18 @@ async fn catalogo_formatado_mostra_o_aviso_de_permissao() {
             .any(|l| l.contains("⚠ permissão especial")),
         "{texto}"
     );
+}
+
+#[tokio::test]
+async fn instalar_e_remover_pela_cli_mostram_o_motivo_do_daemon() {
+    let cliente = Cliente::new(bunkerd_de_teste().await);
+    assert_eq!(cliente.instalados().await.unwrap(), vec![]);
+    let app = cliente.instalar("escuta").await.unwrap();
+    assert_eq!(app.versao, "0.1.0");
+    let erro = cliente.instalar("escuta").await.unwrap_err();
+    assert_eq!(erro.to_string(), "o app \"escuta\" já está instalado");
+    let erro = cliente.instalar("../../etc").await.unwrap_err();
+    assert_eq!(erro.to_string(), "o app \"../../etc\" não está no catálogo");
+    cliente.remover("escuta").await.unwrap();
+    assert_eq!(cliente.instalados().await.unwrap(), vec![]);
 }

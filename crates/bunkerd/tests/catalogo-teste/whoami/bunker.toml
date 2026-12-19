@@ -1,0 +1,5 @@
+id = "whoami"
+nome = "whoami"
+descricao = "Servidor HTTP mínimo, só para os testes com Docker de verdade."
+versao = "1.12.0"
+porta_web = 18999
