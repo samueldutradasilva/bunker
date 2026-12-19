@@ -51,18 +51,15 @@ fi
 usermod -aG docker "$USUARIO_CI"
 
 echo "== Rust para $USUARIO_CI"
-sudo -iu "$USUARIO_CI" bash -c '
-  if ! command -v cargo >/dev/null && [[ ! -x ~/.cargo/bin/cargo ]]; then
-    curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-  fi
-  ~/.cargo/bin/rustup default stable >/dev/null
-'
+# Uma linha só: "sudo -i" junta as linhas de um comando e quebra o "if".
+como_ci() { sudo -u "$USUARIO_CI" -H bash -c "$1"; }
+como_ci 'if [ ! -x "$HOME/.cargo/bin/cargo" ]; then curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi; "$HOME/.cargo/bin/rustup" default stable >/dev/null'
 
 echo
 echo "== Conferência"
 docker version --format 'Docker {{.Server.Version}}'
 docker compose version
 tailscale version | head -1
-sudo -iu "$USUARIO_CI" bash -c '~/.cargo/bin/cargo --version'
+como_ci '"$HOME/.cargo/bin/cargo" --version'
 echo
 echo "Pronto. Próximos passos em docs/vm-de-testes.md (Tailscale e runner)."

@@ -8,3 +8,6 @@ O validador de manifestos começou recusando chaves perigosas conhecidas. Ao esc
 
 ## A pasta inteira do app não pode ser montada (2026-12-15)
 Com `.:/x`, um app grava um `.env` na pasta do projeto, e o `docker compose` lê esse arquivo na próxima execução (inclusive variáveis `COMPOSE_*`). O validador agora exige subpasta (`./dados`), o compose instalado fica numa pasta separada que só o Bunker escreve (`<raiz>/compose/<id>/`) e toda chamada passa `--env-file` vazio.
+
+## `sudo -i` quebra comandos de várias linhas (2026-12-19)
+`sudo -iu usuario bash -c '<várias linhas>'` junta as linhas antes de passar ao shell de login, e um `if` vira erro de sintaxe ("unexpected end of file"). Aconteceu na primeira execução do `scripts/preparar-vm.sh` na VM. Usar `sudo -u usuario -H bash -c '<uma linha>'`.
