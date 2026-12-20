@@ -39,6 +39,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/apps/{id}/instalar", post(instalar))
         .route("/apps/{id}/remover", post(remover))
         .route("/apps/{id}/logs", get(logs))
+        .route("/apps/{id}/atualizar", post(atualizar))
         .route("/apps/{id}/iniciar", post(iniciar))
         .route("/apps/{id}/parar", post(parar))
         .route("/apps/{id}/reiniciar", post(reiniciar))
@@ -84,6 +85,7 @@ async fn para_api(
 ) -> api::AppInstalado {
     let situacao = g.situacao(&id, &app).await;
     api::AppInstalado {
+        versao_disponivel: g.versao_disponivel(&id, &app.versao),
         id,
         versao: app.versao,
         endereco: app.endereco,
@@ -134,6 +136,15 @@ async fn logs(
         let linhas = estado.gerenciador.logs(&id, n).await?;
         Ok(Json(api::Logs { linhas }).into_response())
     }
+}
+
+async fn atualizar(
+    State(estado): State<Estado>,
+    Path(id): Path<String>,
+) -> Result<Json<api::AppInstalado>, ErroApi> {
+    let app = estado.gerenciador.atualizar(&id).await?;
+    tracing::info!("app {id} atualizado para {}", app.versao);
+    Ok(Json(para_api(&estado.gerenciador, id, app).await))
 }
 
 async fn iniciar(
@@ -187,11 +198,14 @@ impl IntoResponse for ErroApi {
             ErroApp::ForaDoCatalogo(_) => StatusCode::NOT_FOUND,
             ErroApp::Ocupado(_)
             | ErroApp::JaInstalado(_)
+            | ErroApp::JaAtualizado { .. }
             | ErroApp::NaoInstalado(_)
             | ErroApp::Pasta(_) => StatusCode::CONFLICT,
-            ErroApp::Docker { .. } | ErroApp::SemDocker(_) | ErroApp::Leitura(_) => {
-                StatusCode::BAD_GATEWAY
-            }
+            ErroApp::Docker { .. }
+            | ErroApp::SemDocker(_)
+            | ErroApp::Leitura(_)
+            | ErroApp::AtualizacaoDesfeita { .. }
+            | ErroApp::VoltaFalhou { .. } => StatusCode::BAD_GATEWAY,
             ErroApp::MuitosAcompanhamentos(_) => StatusCode::TOO_MANY_REQUESTS,
             ErroApp::Estado(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };

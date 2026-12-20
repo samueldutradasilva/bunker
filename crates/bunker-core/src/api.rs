@@ -56,6 +56,9 @@ pub struct AppInstalado {
     /// Detalhe do estado, como as últimas linhas de log de um problema.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motivo: Option<String>,
+    /// Versão do catálogo, quando é diferente da instalada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versao_disponivel: Option<String>,
 }
 
 /// Corpo de toda resposta de erro da API.

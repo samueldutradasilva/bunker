@@ -40,6 +40,18 @@ pub enum ErroApp {
     Estado(std::io::Error),
     #[error("{0}")]
     Leitura(String),
+    #[error("o app \"{id}\" já está na versão {versao}, a mesma do catálogo")]
+    JaAtualizado { id: String, versao: String },
+    #[error("a atualização falhou e o app continua na versão {versao}: {motivo}")]
+    AtualizacaoDesfeita { versao: String, motivo: String },
+    #[error(
+        "a atualização falhou ({motivo}) e voltar à versão {versao} também falhou ({volta}); o app pode estar parado: veja com bunker apps e tente bunker apps iniciar"
+    )]
+    VoltaFalhou {
+        versao: String,
+        motivo: String,
+        volta: String,
+    },
     #[error("já há {0} acompanhamentos de log abertos; feche um antes de abrir outro")]
     MuitosAcompanhamentos(usize),
 }
@@ -134,24 +146,7 @@ impl Gerenciador {
             return Err(erro);
         }
 
-        // O endereço HTTPS não derruba a instalação: sem ele, o app
-        // funciona dentro do servidor e o aviso diz o que falta.
-        let (endereco, aviso) = match self
-            .tailscale
-            .publicar(id, manifesto.metadados.porta_web)
-            .await
-        {
-            Ok((endereco, aviso)) => {
-                if let Some(a) = &aviso {
-                    tracing::warn!("{id}: {a}");
-                }
-                (Some(endereco), aviso)
-            }
-            Err(motivo) => {
-                tracing::warn!("{id} sem endereço HTTPS: {motivo}");
-                (None, Some(motivo))
-            }
-        };
+        let (endereco, aviso) = self.endereco_https(id, manifesto.metadados.porta_web).await;
         let instalado = AppInstalado {
             versao: manifesto.metadados.versao.clone(),
             endereco,
@@ -163,6 +158,96 @@ impl Gerenciador {
         })
         .await?;
         Ok(instalado)
+    }
+
+    /// Publica o endereço HTTPS do app. Nunca derruba a operação: sem
+    /// endereço, o app funciona dentro do servidor e o aviso diz o que falta.
+    async fn endereco_https(&self, id: &str, porta: u16) -> (Option<String>, Option<String>) {
+        match self.tailscale.publicar(id, porta).await {
+            Ok((endereco, aviso)) => {
+                if let Some(a) = &aviso {
+                    tracing::warn!("{id}: {a}");
+                }
+                (Some(endereco), aviso)
+            }
+            Err(motivo) => {
+                tracing::warn!("{id} sem endereço HTTPS: {motivo}");
+                (None, Some(motivo))
+            }
+        }
+    }
+
+    /// Atualiza o app para a versão do catálogo. Se baixar ou subir a
+    /// versão nova falhar, volta o compose anterior e sobe de novo: o app
+    /// continua na versão de antes, rodando.
+    pub async fn atualizar(&self, id: &str) -> Result<AppInstalado, ErroApp> {
+        let manifesto = self
+            .catalogo
+            .obter(id)
+            .ok_or_else(|| ErroApp::ForaDoCatalogo(id.into()))?
+            .clone();
+        let _trava = self.travar(id)?;
+        let estado = self.instalados().await?;
+        let Some(atual) = estado.apps.get(id).cloned() else {
+            return Err(ErroApp::NaoInstalado(id.into()));
+        };
+        if atual.versao == manifesto.metadados.versao {
+            return Err(ErroApp::JaAtualizado {
+                id: id.into(),
+                versao: atual.versao,
+            });
+        }
+        // O manifesto novo já passou pelo validador quando o catálogo foi
+        // carregado: um manifesto recusado nem chega aqui.
+        let arquivo = self.pastas.compose(id).join(ARQUIVO_COMPOSE);
+        let anterior = std::fs::read_to_string(&arquivo).map_err(ErroPasta::Io)?;
+        if let Err(erro) = self.preparar_e_subir(id, &manifesto).await {
+            tracing::warn!(
+                "{id}: atualização falhou, voltando para {}: {erro}",
+                atual.versao
+            );
+            std::fs::write(&arquivo, anterior).map_err(ErroPasta::Io)?;
+            if let Err(e) = self
+                .compose(
+                    id,
+                    "voltar à versão anterior",
+                    &["up", "-d", "--remove-orphans"],
+                )
+                .await
+            {
+                tracing::error!("{id}: não consegui voltar à versão anterior: {e}");
+                return Err(ErroApp::VoltaFalhou {
+                    versao: atual.versao,
+                    motivo: erro.to_string(),
+                    volta: e.to_string(),
+                });
+            }
+            return Err(ErroApp::AtualizacaoDesfeita {
+                versao: atual.versao,
+                motivo: erro.to_string(),
+            });
+        }
+
+        let (endereco, aviso) = self.endereco_https(id, manifesto.metadados.porta_web).await;
+        let novo = AppInstalado {
+            versao: manifesto.metadados.versao.clone(),
+            endereco,
+            aviso,
+            parado: false,
+        };
+        self.alterar_estado(|e| {
+            e.apps.insert(id.into(), novo.clone());
+        })
+        .await?;
+        Ok(novo)
+    }
+
+    /// Versão do catálogo, se for diferente da instalada.
+    pub fn versao_disponivel(&self, id: &str, instalada: &str) -> Option<String> {
+        self.catalogo
+            .obter(id)
+            .map(|m| m.metadados.versao.clone())
+            .filter(|v| v != instalada)
     }
 
     /// Situação de um app instalado, como o dono vê: o estado e, quando há

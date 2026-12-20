@@ -198,3 +198,89 @@ async fn logs_e_acompanhamento_com_docker_de_verdade() {
 
     g.remover("quebra").await.unwrap();
 }
+
+/// Catálogo temporário com o whoami numa versão e imagem escolhidas, para
+/// simular o catálogo mudando entre uma instalação e uma atualização.
+fn catalogo_whoami(versao: &str, imagem: &str) -> (tempfile::TempDir, Catalogo) {
+    let origem = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/catalogo-teste/whoami");
+    let pasta = tempfile::tempdir().unwrap();
+    let destino = pasta.path().join("whoami");
+    std::fs::create_dir(&destino).unwrap();
+    let metadados = std::fs::read_to_string(origem.join("bunker.toml"))
+        .unwrap()
+        .replace("versao = \"1.12.0\"", &format!("versao = \"{versao}\""));
+    let compose = std::fs::read_to_string(origem.join("docker-compose.yml"))
+        .unwrap()
+        .replace("traefik/whoami:v1.12.0", imagem);
+    std::fs::write(destino.join("bunker.toml"), metadados).unwrap();
+    std::fs::write(destino.join("docker-compose.yml"), compose).unwrap();
+    let (catalogo, recusados) = Catalogo::carregar(pasta.path()).unwrap();
+    assert!(recusados.is_empty(), "{recusados:?}");
+    (pasta, catalogo)
+}
+
+async fn imagem_rodando(projeto: &str) -> String {
+    let nome = conteineres_do_projeto(projeto).await.remove(0);
+    let saida = ExecutorReal
+        .executar(Comando {
+            programa: "docker".into(),
+            args: vec![
+                "inspect".into(),
+                "--format".into(),
+                "{{.Config.Image}}".into(),
+                nome,
+            ],
+        })
+        .await
+        .unwrap();
+    assert!(saida.sucesso, "{}", saida.stderr);
+    saida.stdout.trim().to_string()
+}
+
+#[tokio::test]
+#[ignore = "precisa de Docker; roda na VM de testes"]
+async fn atualiza_e_volta_quando_a_versao_nova_falha() {
+    let dados = tempfile::tempdir().unwrap();
+    let com = |catalogo: Catalogo| {
+        Gerenciador::new(Arc::new(catalogo), dados.path(), Arc::new(ExecutorReal))
+            .sem_espera_do_tailscale()
+    };
+
+    let (_a, antigo) = catalogo_whoami("1.11.0", "traefik/whoami:v1.11.0");
+    com(antigo).instalar("whoami").await.unwrap();
+    assert_eq!(
+        imagem_rodando("bunker-whoami").await,
+        "traefik/whoami:v1.11.0"
+    );
+    std::fs::write(dados.path().join("apps/whoami/dados/guardado.txt"), "oi").unwrap();
+
+    // Versão nova boa: troca a imagem e mantém os dados.
+    let (_b, novo) = catalogo_whoami("1.12.0", "traefik/whoami:v1.12.0");
+    let app = com(novo).atualizar("whoami").await.unwrap();
+    assert_eq!(app.versao, "1.12.0");
+    assert_eq!(
+        imagem_rodando("bunker-whoami").await,
+        "traefik/whoami:v1.12.0"
+    );
+    assert!(http_get(18999).contains("Hostname:"));
+    assert!(
+        dados
+            .path()
+            .join("apps/whoami/dados/guardado.txt")
+            .is_file()
+    );
+
+    // Versão nova quebrada (imagem inexistente): volta e segue respondendo.
+    let (_c, quebrado) = catalogo_whoami("9.9.9", "traefik/whoami:v0.0.0-nao-existe");
+    let g = com(quebrado);
+    let erro = g.atualizar("whoami").await.unwrap_err().to_string();
+    assert!(erro.contains("continua na versão 1.12.0"), "{erro}");
+    assert_eq!(
+        imagem_rodando("bunker-whoami").await,
+        "traefik/whoami:v1.12.0"
+    );
+    assert!(http_get(18999).contains("Hostname:"));
+
+    g.remover("whoami").await.unwrap();
+    assert!(conteineres_do_projeto("bunker-whoami").await.is_empty());
+}
