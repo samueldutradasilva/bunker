@@ -4,5 +4,6 @@ pub mod estado;
 pub mod executor;
 pub mod gerenciador;
 pub mod pastas;
+pub mod tailscale;
 
 pub use gerenciador::{ErroApp, Gerenciador};

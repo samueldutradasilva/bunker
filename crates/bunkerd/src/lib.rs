@@ -72,6 +72,8 @@ async fn instalados(State(estado): State<Estado>) -> Result<Json<Vec<api::AppIns
             .map(|(id, app)| api::AppInstalado {
                 id,
                 versao: app.versao,
+                endereco: app.endereco,
+                aviso: app.aviso,
             })
             .collect(),
     ))
@@ -86,6 +88,8 @@ async fn instalar(
     Ok(Json(api::AppInstalado {
         id,
         versao: app.versao,
+        endereco: app.endereco,
+        aviso: app.aviso,
     }))
 }
 

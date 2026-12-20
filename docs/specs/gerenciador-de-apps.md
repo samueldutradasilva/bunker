@@ -100,3 +100,8 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 - Dependências adicionadas além da stack: `reqwest` e `thiserror` (T01, aprovadas pelo usuário no merge do PR #1); `yaml_serde` (fork mantido do `serde_yaml`, arquivado), `toml` e, nos testes, `tempfile` (T02).
 - O validador passou a usar lista de permitidos (decisão 0007); `labels` não é permitido.
 - Portas de apps só em `127.0.0.1`, para que o acesso seja apenas pelo Tailscale.
+
+## Atualização 2026-12-20 (T04)
+- O endereço HTTPS não derruba a instalação: sem tag, sem Tailscale ou com o `serve` recusado, o app instala e o estado traz `aviso`.
+- "Aguardando Tailscale" = a máquina não aparece em `CapMap."service-host"` para `svc:<id>` depois de 5 conferências (2 s entre elas); o endereço é gravado e o aviso diz o que fazer no painel.
+- Remover retira o endereço (`tailscale serve clear svc:<id>`) antes de derrubar os contêineres.

@@ -18,7 +18,7 @@ async fn instalar_baixa_e_sobe_o_app_com_projeto_e_pastas_do_bunker() {
         "docker compose --project-name bunker-vaultwarden --file {raiz}/compose/vaultwarden/docker-compose.yml --project-directory {raiz}/apps/vaultwarden --env-file {raiz}/compose/vaultwarden/vazio.env"
     );
     assert_eq!(
-        b.executor.historico(),
+        b.executor.historico_de("docker"),
         [
             format!("{base} pull"),
             format!("{base} up -d --remove-orphans")
@@ -34,10 +34,8 @@ async fn instalar_baixa_e_sobe_o_app_com_projeto_e_pastas_do_bunker() {
     assert!(compose.contains("vaultwarden/server:1.37.5"));
 
     let (_, lista) = b.get("/apps").await;
-    assert_eq!(
-        lista,
-        serde_json::json!([{ "id": "vaultwarden", "versao": "1.37.5" }])
-    );
+    assert_eq!(lista[0]["id"], "vaultwarden");
+    assert_eq!(lista[0]["versao"], "1.37.5");
 }
 
 #[tokio::test]

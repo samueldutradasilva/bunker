@@ -23,6 +23,12 @@ pub struct ArquivoDeEstado {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppInstalado {
     pub versao: String,
+    /// Endereço HTTPS pelo Tailscale, quando publicado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endereco: Option<String>,
+    /// Por que o app ficou sem endereço, quando ficou.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aviso: Option<String>,
 }
 
 impl Default for ArquivoDeEstado {

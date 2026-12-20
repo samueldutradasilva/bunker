@@ -44,6 +44,12 @@ impl From<&Manifesto> for AppDoCatalogo {
 pub struct AppInstalado {
     pub id: String,
     pub versao: String,
+    /// Endereço HTTPS pelo Tailscale, quando publicado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endereco: Option<String>,
+    /// Por que o app ficou sem endereço, quando ficou.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aviso: Option<String>,
 }
 
 /// Corpo de toda resposta de erro da API.

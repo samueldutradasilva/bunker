@@ -151,9 +151,17 @@ pub fn formatar_instalados(apps: &[api::AppInstalado]) -> String {
     if apps.is_empty() {
         return "Nenhum app instalado. Veja o catálogo com: bunker apps catalogo\n".into();
     }
-    apps.iter()
-        .map(|a| format!("{} {}\n", a.id, a.versao))
-        .collect()
+    let mut saida = String::new();
+    for a in apps {
+        saida.push_str(&format!("{} {}\n", a.id, a.versao));
+        if let Some(endereco) = &a.endereco {
+            saida.push_str(&format!("  {endereco}\n"));
+        }
+        if let Some(aviso) = &a.aviso {
+            saida.push_str(&format!("  ⚠ sem endereço HTTPS: {aviso}\n"));
+        }
+    }
+    saida
 }
 
 #[cfg(test)]

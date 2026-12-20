@@ -20,6 +20,35 @@ sudo bash scripts/preparar-vm.sh
 2. Na VM: `sudo tailscale up --advertise-tags=tag:bunker`
 3. No painel (DNS), ligue **HTTPS Certificates**.
 
+## 2b. Endereços dos apps (uma vez)
+
+1. Na VM: `sudo tailscale set --operator=bunker-ci` (deixa os testes publicarem Services).
+2. Em https://login.tailscale.com/admin/services, defina os Services (porta `tcp:443`): `whoami`, `escuta`, `vaultwarden`, `home-assistant`.
+3. Na política (JSON editor), aprovação automática e regra de acesso:
+
+   ```json
+   "autoApprovers": {
+     "services": {
+       "svc:whoami": ["tag:bunker"],
+       "svc:escuta": ["tag:bunker"],
+       "svc:vaultwarden": ["tag:bunker"],
+       "svc:home-assistant": ["tag:bunker"]
+     }
+   },
+   ```
+
+   e, dentro de `"grants"`:
+
+   ```json
+   {
+     "src": ["autogroup:member"],
+     "dst": ["svc:whoami", "svc:escuta", "svc:vaultwarden", "svc:home-assistant"],
+     "ip":  ["443"]
+   },
+   ```
+
+Teste manual: abra o endereço HTTPS **uma vez** e espere até 1 minuto. O Let's Encrypt aceita só 5 certificados por nome por semana (veja `docs/aprendizados.md`).
+
 ## 3. Registrar o runner (uma vez)
 
 1. No GitHub: repositório `bunker` → Settings → Actions → Runners → **New self-hosted runner** → Linux x64.

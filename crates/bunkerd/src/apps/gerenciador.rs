@@ -7,6 +7,7 @@
 use super::estado::{AppInstalado, ArquivoDeEstado};
 use super::executor::{Comando, Executor};
 use super::pastas::{ErroPasta, Pastas};
+use super::tailscale::Tailscale;
 use bunker_core::catalogo::Catalogo;
 use bunker_core::manifesto::{ARQUIVO_COMPOSE, Manifesto};
 use std::collections::HashMap;
@@ -41,6 +42,7 @@ pub struct Gerenciador {
     catalogo: Arc<Catalogo>,
     pastas: Pastas,
     executor: Arc<dyn Executor>,
+    tailscale: Tailscale,
     /// Uma trava por app: duas operações no mesmo app não se atropelam.
     travas: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Uma trava para o arquivo de estado, que é compartilhado.
@@ -56,10 +58,18 @@ impl Gerenciador {
         Self {
             catalogo,
             pastas: Pastas::new(raiz),
+            tailscale: Tailscale::new(executor.clone()),
             executor,
             travas: Mutex::default(),
             trava_do_estado: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Para testes: não espera entre as conferências de aprovação do
+    /// Service no Tailscale.
+    pub fn sem_espera_do_tailscale(mut self) -> Self {
+        self.tailscale = Tailscale::new(self.executor.clone()).sem_espera();
+        self
     }
 
     pub fn catalogo(&self) -> &Catalogo {
@@ -91,8 +101,28 @@ impl Gerenciador {
             return Err(erro);
         }
 
+        // O endereço HTTPS não derruba a instalação: sem ele, o app
+        // funciona dentro do servidor e o aviso diz o que falta.
+        let (endereco, aviso) = match self
+            .tailscale
+            .publicar(id, manifesto.metadados.porta_web)
+            .await
+        {
+            Ok((endereco, aviso)) => {
+                if let Some(a) = &aviso {
+                    tracing::warn!("{id}: {a}");
+                }
+                (Some(endereco), aviso)
+            }
+            Err(motivo) => {
+                tracing::warn!("{id} sem endereço HTTPS: {motivo}");
+                (None, Some(motivo))
+            }
+        };
         let instalado = AppInstalado {
             versao: manifesto.metadados.versao.clone(),
+            endereco,
+            aviso,
         };
         self.alterar_estado(|e| {
             e.apps.insert(id.into(), instalado.clone());
@@ -108,8 +138,16 @@ impl Gerenciador {
             return Err(ErroApp::ForaDoCatalogo(id.into()));
         }
         let _trava = self.travar(id)?;
-        if !self.instalados().await?.apps.contains_key(id) {
+        let estado = self.instalados().await?;
+        let Some(app) = estado.apps.get(id) else {
             return Err(ErroApp::NaoInstalado(id.into()));
+        };
+        // Tira o endereço antes de derrubar: ninguém de fora chega a um
+        // app que está parando.
+        if app.endereco.is_some() {
+            if let Err(motivo) = self.tailscale.retirar(id).await {
+                tracing::warn!("ao retirar o endereço de {id}: {motivo}");
+            }
         }
         self.compose(id, "remover", &["down", "--remove-orphans"])
             .await?;
@@ -193,7 +231,7 @@ impl Gerenciador {
         } else {
             Err(ErroApp::Docker {
                 etapa,
-                detalhe: ultimas_linhas(&saida.stderr, 5),
+                detalhe: explicar_erro_do_docker(&saida.stderr),
             })
         }
     }
@@ -223,7 +261,80 @@ impl Gerenciador {
     }
 }
 
+/// Traduz os erros do Docker que têm causa conhecida; nos outros, mostra
+/// só as linhas de erro (sem o progresso "Creating... Started...").
+pub fn explicar_erro_do_docker(stderr: &str) -> String {
+    // "Bind for 127.0.0.1:18999 failed: port is already allocated"
+    if stderr.contains("port is already allocated") || stderr.contains("address already in use") {
+        let porta = stderr
+            .split("Bind for ")
+            .nth(1)
+            .and_then(|r| r.split_whitespace().next())
+            .and_then(|end| end.rsplit(':').next())
+            .filter(|p| p.chars().all(|c| c.is_ascii_digit()));
+        return match porta {
+            Some(p) => {
+                format!("a porta {p} já está em uso por outro programa ou contêiner neste servidor")
+            }
+            None => "uma porta que o app precisa já está em uso neste servidor".into(),
+        };
+    }
+    if stderr.contains("pull access denied")
+        || stderr.contains("manifest unknown")
+        || stderr.contains("not found: manifest")
+    {
+        return "a imagem do app não foi encontrada no registro (nome ou versão errados, ou imagem privada)".into();
+    }
+    if stderr.contains("no space left on device") {
+        return "o disco do servidor está cheio".into();
+    }
+    let erros: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .filter(|l| {
+            l.to_lowercase().contains("error") || l.contains("denied") || l.contains("failed")
+        })
+        .collect();
+    if erros.is_empty() {
+        ultimas_linhas(stderr, 5)
+    } else {
+        ultimas_linhas(&erros.join("\n"), 3)
+    }
+}
+
 fn ultimas_linhas(texto: &str, n: usize) -> String {
     let linhas: Vec<&str> = texto.trim().lines().collect();
     linhas[linhas.len().saturating_sub(n)..].join("\n")
+}
+
+#[cfg(test)]
+mod testes {
+    use super::explicar_erro_do_docker;
+
+    #[test]
+    fn porta_ocupada_vira_mensagem_em_portugues_com_a_porta() {
+        // Saída real do docker compose na VM de testes (2026-12-20).
+        let stderr = " Container bunker-whoami-web-1 Creating \n Container bunker-whoami-web-1 Created \n Container bunker-whoami-web-1 Starting \n Container bunker-whoami-web-1 Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint bunker-whoami-web-1 (958a): Bind for 127.0.0.1:18999 failed: port is already allocated \nError response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint bunker-whoami-web-1 (958a): Bind for 127.0.0.1:18999 failed: port is already allocated";
+        assert_eq!(
+            explicar_erro_do_docker(stderr),
+            "a porta 18999 já está em uso por outro programa ou contêiner neste servidor"
+        );
+    }
+
+    #[test]
+    fn imagem_inexistente_vira_mensagem_em_portugues() {
+        let stderr = "Error response from daemon: pull access denied for bunker-teste/x, repository does not exist or may require 'docker login'";
+        assert!(explicar_erro_do_docker(stderr).starts_with("a imagem do app não foi encontrada"));
+    }
+
+    #[test]
+    fn erro_desconhecido_mostra_so_as_linhas_de_erro() {
+        let stderr =
+            " Container a Creating\n Container a Created\nError response from daemon: algo novo\n";
+        assert_eq!(
+            explicar_erro_do_docker(stderr),
+            "Error response from daemon: algo novo"
+        );
+    }
 }

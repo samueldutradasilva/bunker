@@ -14,3 +14,15 @@ Com `.:/x`, um app grava um `.env` na pasta do projeto, e o `docker compose` lê
 
 ## Pasta pessoal fechada no Ubuntu recente (2026-12-19)
 Na VM, `cd /home/bunker-ci/...` com o usuário do dono deu "Permission denied": a pasta pessoal de cada usuário é fechada para os outros. `sudo cd` não existe; usar `sudo bash -c 'cd ... && ...'`. Também: colar `exit` junto com outros comandos faz o shell que está fechando engolir as linhas seguintes.
+
+## Certificado HTTPS: 5 por nome por semana (2026-12-20)
+O Tailscale emite os certificados pelo Let's Encrypt no primeiro acesso HTTPS a cada nome. O Let's Encrypt limita a 5 certificados por nome exato a cada 168 h. O `whoami.tail73b6ba.ts.net` estourou o limite em ~25 min de tentativas pelo celular, sem nenhum certificado guardado em `/var/lib/tailscale/certs/` (causa ainda não explicada). Já o do `escuta`, quando deu certo, ficou guardado (`escuta.tail73b6ba.ts.net.crt` e `.key`): o cache é por nome. Regras: testes automáticos nunca abrem o endereço HTTPS de verdade; no teste manual, abrir uma vez e esperar até 1 min, sem recarregar. O erro aparece em `journalctl -u tailscaled` como `429 ... rateLimited`.
+
+## Service aprovado aparece em CapMap."service-host" (2026-12-20)
+Depois da aprovação (manual ou por `autoApprovers`), `tailscale status --json` traz `Self.CapMap."service-host"` = `[{"svc:<nome>": [ipv4, ipv6]}]`; antes, o campo não existe. O `bunkerd` usa isso para o aviso "aguardando o Tailscale". Também é preciso uma regra de acesso com `dst` no Service (`svc:<nome>`) na política.
+
+## Diagnóstico por camadas (2026-12-20)
+O "tempo esgotado" no celular tinha uma causa boba: o `docker run` do usuário falhou por falta de permissão (só o `bunker-ci` está no grupo `docker`) e não havia app escutando. Antes de suspeitar da rede, conferir cada camada de dentro para fora: app responde em `127.0.0.1` → `tailscale serve status` → `service-host` → cliente `active` em `tailscale status` → certificado no log.
+
+## Ideia para o marco 2: identidade pelo Tailscale (2026-12-20)
+O `tailscale serve` manda ao app os cabeçalhos `Tailscale-User-Login` e `Tailscale-User-Name` de quem acessou. O login da interface do Bunker pode se apoiar nisso. Avaliar na spec do marco 2 (só vale atrás do serve; nunca confiar no cabeçalho vindo de outro caminho).
