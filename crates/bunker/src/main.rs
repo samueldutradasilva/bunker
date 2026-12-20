@@ -31,9 +31,20 @@ enum ComandoApps {
     /// Lista os apps que o Bunker sabe instalar.
     Catalogo,
     /// Instala um app do catálogo.
-    Instalar { id: String },
-    /// Para e remove um app. Os dados dele continuam no disco.
-    Remover { id: String },
+    Instalar {
+        id: String,
+        /// Confirma permissões especiais que o app pede (ex.: rede-do-host).
+        #[arg(long, value_delimiter = ',')]
+        permitir: Vec<String>,
+    },
+    /// Para e remove um app. Os dados dele continuam no disco, a menos que
+    /// você peça para apagar.
+    Remover {
+        id: String,
+        /// Apaga também os dados do app. Não tem volta.
+        #[arg(long)]
+        apagar_dados: bool,
+    },
     /// Atualiza um app para a versão do catálogo. Se falhar, ele volta
     /// para a versão anterior.
     Atualizar { id: String },
@@ -75,10 +86,10 @@ async fn main() -> ExitCode {
             .await
             .map(|apps| print!("{}", bunker::formatar_catalogo(&apps))),
         Comando::Apps {
-            comando: Some(ComandoApps::Instalar { id }),
+            comando: Some(ComandoApps::Instalar { id, permitir }),
         } => {
             println!("Instalando {id}. Baixar as imagens pode levar alguns minutos...");
-            cliente.instalar(&id).await.map(|app| {
+            cliente.instalar_permitindo(&id, &permitir).await.map(|app| {
                 println!("{} {} instalado.", app.id, app.versao);
                 match (app.endereco, app.aviso) {
                     (Some(endereco), _) => println!("Endereço: {endereco}"),
@@ -134,11 +145,16 @@ async fn main() -> ExitCode {
             .await
             .map(|()| println!("{id} reiniciado.")),
         Comando::Apps {
-            comando: Some(ComandoApps::Remover { id }),
-        } => cliente
-            .remover(&id)
-            .await
-            .map(|()| println!("{id} removido. Os dados continuam na pasta do app.")),
+            comando: Some(ComandoApps::Remover { id, apagar_dados }),
+        } => cliente.remover(&id, apagar_dados).await.map(|()| {
+            if apagar_dados {
+                println!("{id} removido e dados apagados.");
+            } else {
+                println!(
+                    "{id} removido. Os dados continuam na pasta do app; para apagar: bunker apps remover {id} --apagar-dados"
+                );
+            }
+        }),
     };
     match resultado {
         Ok(()) => ExitCode::SUCCESS,

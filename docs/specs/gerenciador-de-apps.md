@@ -111,3 +111,7 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 - `POST /apps/{id}/atualizar` (CLI `bunker apps atualizar <id>`): grava o compose novo, `pull`, `up -d --remove-orphans`, publica o endereço HTTPS e grava a versão. Limpa a marca de "parado pelo dono": atualizar sobe o app.
 - Se `pull` ou `up` falham, o compose anterior volta e sobe de novo: erro 502 "a atualização falhou e o app continua na versão X". Se a volta também falha, 502 dizendo que o app pode estar parado. Mesma versão do catálogo: 409.
 - Os dados (`<raiz>/apps/<id>`) nunca são tocados pela atualização.
+
+## Atualização 2026-12-20 (T08)
+- `POST /apps/{id}/remover` mantém os dados; `?apagar_dados=true` (CLI `--apagar-dados`) apaga `<raiz>/apps/<id>`. Funciona também depois que o app já foi removido. Se a pasta (ou `apps/`) for link simbólico, recusa com 409 e não segue o link.
+- `POST /apps/{id}/instalar?permitir=rede-do-host` (CLI `--permitir rede-do-host`): toda permissão que o manifesto pede precisa ser confirmada, ou a instalação é recusada com 403 antes de qualquer comando, explicando o que a permissão faz e o comando exato para confirmar. Nome desconhecido não confirma nada.

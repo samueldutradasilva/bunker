@@ -96,10 +96,12 @@
 **Bloqueada por:** T05
 **Delegação:** nenhum.
 **Critérios de aceite:**
-- [ ] Sem confirmação, os dados ficam; apagar exige flag explícita.
-- [ ] Instalar Home Assistant sem confirmar a "rede do host" é recusado.
+- [x] Sem confirmação, os dados ficam; apagar exige flag explícita.
+- [x] Instalar Home Assistant sem confirmar a "rede do host" é recusado.
 **Verificação:** testes de API; manual na VM.
 **Segurança:** apagar dados só dentro de `<raiz>/apps/<id>/`; teste com `..` e link simbólico.
+
+**Feito (2026-12-20):** `Pastas::apagar` agora recebe caminho relativo, recusa `..` e caminhos absolutos e confere cada pasta do caminho (antes conferia só a última, com `starts_with`, que compara texto). A parte "manual na VM" fica para a T09, com o Home Assistant de verdade.
 
 ## T09: Bunker como serviço na VM e aceite do marco
 **Entrega:** `bunkerd` instalado como serviço systemd na VM; os três apps reais cumprem os critérios de sucesso 1–7 da spec.

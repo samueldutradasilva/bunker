@@ -57,11 +57,21 @@ impl Cliente {
     }
 
     pub async fn instalar(&self, id: &str) -> Result<api::AppInstalado, ErroCliente> {
-        self.pedir(
-            reqwest::Method::POST,
-            &format!("/apps/{}/instalar", caminho_seguro(id)),
-        )
-        .await
+        self.instalar_permitindo(id, &[]).await
+    }
+
+    /// Instala confirmando as permissões especiais listadas.
+    pub async fn instalar_permitindo(
+        &self,
+        id: &str,
+        permitir: &[String],
+    ) -> Result<api::AppInstalado, ErroCliente> {
+        let mut caminho = format!("/apps/{}/instalar", caminho_seguro(id));
+        if !permitir.is_empty() {
+            let lista: Vec<String> = permitir.iter().map(|p| caminho_seguro(p)).collect();
+            caminho.push_str(&format!("?permitir={}", lista.join(",")));
+        }
+        self.pedir(reqwest::Method::POST, &caminho).await
     }
 
     /// Ação sem resposta: `iniciar`, `parar` ou `reiniciar`.
@@ -82,10 +92,15 @@ impl Cliente {
         .await
     }
 
-    pub async fn remover(&self, id: &str) -> Result<(), ErroCliente> {
+    pub async fn remover(&self, id: &str, apagar_dados: bool) -> Result<(), ErroCliente> {
+        let extra = if apagar_dados {
+            "?apagar_dados=true"
+        } else {
+            ""
+        };
         self.enviar(
             reqwest::Method::POST,
-            &format!("/apps/{}/remover", caminho_seguro(id)),
+            &format!("/apps/{}/remover{extra}", caminho_seguro(id)),
         )
         .await
         .map(|_| ())

@@ -26,6 +26,31 @@ pub enum Permissao {
     RedeDoHost,
 }
 
+impl Permissao {
+    pub const TODAS: [Permissao; 1] = [Permissao::RedeDoHost];
+
+    /// Nome usado no manifesto, na API e na linha de comando.
+    pub fn nome(self) -> &'static str {
+        match self {
+            Permissao::RedeDoHost => "rede-do-host",
+        }
+    }
+
+    /// O que a permissão deixa o app fazer, em palavras do dono.
+    pub fn explicacao(self) -> &'static str {
+        match self {
+            Permissao::RedeDoHost => {
+                "o app usa a rede do servidor diretamente: enxerga os aparelhos da casa e pode abrir portas em todas as interfaces, sem o isolamento do Docker"
+            }
+        }
+    }
+
+    /// Lê o nome; `None` para um nome que não existe.
+    pub fn pelo_nome(nome: &str) -> Option<Permissao> {
+        Self::TODAS.into_iter().find(|p| p.nome() == nome)
+    }
+}
+
 /// Conteúdo de `bunker.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

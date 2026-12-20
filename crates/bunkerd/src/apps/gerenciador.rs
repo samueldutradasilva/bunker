@@ -10,7 +10,7 @@ use super::executor::{Comando, Executor};
 use super::pastas::{ErroPasta, Pastas};
 use super::tailscale::Tailscale;
 use bunker_core::catalogo::Catalogo;
-use bunker_core::manifesto::{ARQUIVO_COMPOSE, Manifesto};
+use bunker_core::manifesto::{ARQUIVO_COMPOSE, Manifesto, Permissao};
 use futures_util::StreamExt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -44,6 +44,10 @@ pub enum ErroApp {
     JaAtualizado { id: String, versao: String },
     #[error("a atualização falhou e o app continua na versão {versao}: {motivo}")]
     AtualizacaoDesfeita { versao: String, motivo: String },
+    #[error("{}", explicar_permissoes(id, faltam))]
+    PermissaoNaoConfirmada { id: String, faltam: Vec<Permissao> },
+    #[error("o app \"{id}\" foi removido, mas os dados não puderam ser apagados: {motivo}")]
+    DadosNaoApagados { id: String, motivo: String },
     #[error(
         "a atualização falhou ({motivo}) e voltar à versão {versao} também falhou ({volta}); o app pode estar parado: veja com bunker apps e tente bunker apps iniciar"
     )]
@@ -127,12 +131,38 @@ impl Gerenciador {
         ArquivoDeEstado::ler(&self.pastas.arquivo_de_estado()).map_err(ErroApp::Estado)
     }
 
+    /// Instala sem confirmar nenhuma permissão especial: um app que pede
+    /// alguma é recusado.
     pub async fn instalar(&self, id: &str) -> Result<AppInstalado, ErroApp> {
+        self.instalar_permitindo(id, &[]).await
+    }
+
+    /// Instala com as permissões especiais que o dono confirmou. Toda
+    /// permissão que o manifesto pede precisa estar em `permitidas`, ou a
+    /// instalação é recusada antes de qualquer comando.
+    pub async fn instalar_permitindo(
+        &self,
+        id: &str,
+        permitidas: &[Permissao],
+    ) -> Result<AppInstalado, ErroApp> {
         let manifesto = self
             .catalogo
             .obter(id)
             .ok_or_else(|| ErroApp::ForaDoCatalogo(id.into()))?
             .clone();
+        let faltam: Vec<Permissao> = manifesto
+            .metadados
+            .permissoes
+            .iter()
+            .copied()
+            .filter(|p| !permitidas.contains(p))
+            .collect();
+        if !faltam.is_empty() {
+            return Err(ErroApp::PermissaoNaoConfirmada {
+                id: id.into(),
+                faltam,
+            });
+        }
         let _trava = self.travar(id)?;
         if self.instalados().await?.apps.contains_key(id) {
             return Err(ErroApp::JaInstalado(id.into()));
@@ -402,13 +432,28 @@ impl Gerenciador {
 
     /// Para os contêineres e esquece o app. Os dados ficam na pasta do app
     /// (apagar os dados é uma escolha explícita, na T08).
+    /// Remove o app e mantém os dados em `<raiz>/apps/<id>`.
     pub async fn remover(&self, id: &str) -> Result<(), ErroApp> {
+        self.remover_com(id, false).await
+    }
+
+    /// Remove o app e apaga os dados dele. Também serve para apagar os
+    /// dados de um app que já foi removido antes.
+    pub async fn remover_e_apagar_dados(&self, id: &str) -> Result<(), ErroApp> {
+        self.remover_com(id, true).await
+    }
+
+    async fn remover_com(&self, id: &str, apagar_dados: bool) -> Result<(), ErroApp> {
         if self.catalogo.obter(id).is_none() {
             return Err(ErroApp::ForaDoCatalogo(id.into()));
         }
         let _trava = self.travar(id)?;
         let estado = self.instalados().await?;
         let Some(app) = estado.apps.get(id) else {
+            let dados = Path::new("apps").join(id);
+            if apagar_dados && std::fs::symlink_metadata(self.pastas.raiz().join(&dados)).is_ok() {
+                return self.apagar_dados(id).await;
+            }
             return Err(ErroApp::NaoInstalado(id.into()));
         };
         // Tira o endereço antes de derrubar: ninguém de fora chega a um
@@ -420,11 +465,26 @@ impl Gerenciador {
         }
         self.compose(id, "remover", &["down", "--remove-orphans"])
             .await?;
-        self.pastas.apagar(&self.pastas.compose(id))?;
+        self.pastas.apagar(&Path::new("compose").join(id))?;
         self.alterar_estado(|e| {
             e.apps.remove(id);
         })
-        .await
+        .await?;
+        if apagar_dados {
+            self.apagar_dados(id).await?;
+        }
+        Ok(())
+    }
+
+    async fn apagar_dados(&self, id: &str) -> Result<(), ErroApp> {
+        self.pastas
+            .apagar(&Path::new("apps").join(id))
+            .map_err(|e| ErroApp::DadosNaoApagados {
+                id: id.into(),
+                motivo: e.to_string(),
+            })?;
+        tracing::info!("dados de {id} apagados a pedido do dono");
+        Ok(())
     }
 
     async fn preparar_e_subir(&self, id: &str, manifesto: &Manifesto) -> Result<(), ErroApp> {
@@ -460,11 +520,11 @@ impl Gerenciador {
         {
             tracing::warn!("ao desfazer {id}: {e}");
         }
-        if let Err(e) = self.pastas.apagar(&self.pastas.compose(id)) {
+        if let Err(e) = self.pastas.apagar(&Path::new("compose").join(id)) {
             tracing::warn!("ao desfazer {id}: {e}");
         }
         if !dados_ja_existiam {
-            if let Err(e) = self.pastas.apagar(&self.pastas.dados(id)) {
+            if let Err(e) = self.pastas.apagar(&Path::new("apps").join(id)) {
                 tracing::warn!("ao desfazer {id}: {e}");
             }
         }
@@ -584,6 +644,19 @@ pub fn explicar_erro_do_docker(stderr: &str) -> String {
 fn ultimas_linhas(texto: &str, n: usize) -> String {
     let linhas: Vec<&str> = texto.trim().lines().collect();
     linhas[linhas.len().saturating_sub(n)..].join("\n")
+}
+
+fn explicar_permissoes(id: &str, faltam: &[Permissao]) -> String {
+    let lista: Vec<String> = faltam
+        .iter()
+        .map(|p| format!("{} ({})", p.nome(), p.explicacao()))
+        .collect();
+    let nomes: Vec<&str> = faltam.iter().map(|p| p.nome()).collect();
+    format!(
+        "o app \"{id}\" pede permissões especiais: {}. Para instalar mesmo assim: bunker apps instalar {id} --permitir {}",
+        lista.join("; "),
+        nomes.join(",")
+    )
 }
 
 #[cfg(test)]
