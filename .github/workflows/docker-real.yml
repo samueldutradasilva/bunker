@@ -37,5 +37,7 @@ jobs:
           cargo --version
           docker version --format 'Docker {{.Server.Version}}'
           docker compose version
+      - name: Sonda do Tailscale (T04, temporário)
+        run: bash scripts/sonda-tailscale.sh
       - name: Testes com Docker de verdade
         run: cargo test -p bunkerd --test docker_real -- --ignored --test-threads=1
