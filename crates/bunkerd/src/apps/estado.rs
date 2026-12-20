@@ -29,6 +29,10 @@ pub struct AppInstalado {
     /// Por que o app ficou sem endereço, quando ficou.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aviso: Option<String>,
+    /// O dono mandou parar (`bunker apps parar`). Contêineres parados
+    /// assim não contam como problema.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub parado: bool,
 }
 
 impl Default for ArquivoDeEstado {

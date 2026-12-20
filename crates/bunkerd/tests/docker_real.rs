@@ -104,3 +104,67 @@ async fn imagem_inexistente_falha_e_nao_deixa_rastro() {
     assert!(!dados.path().join("apps/quebrado").exists());
     assert!(g.instalados().await.unwrap().apps.is_empty());
 }
+
+/// Espera até `limite` o estado do app chegar a `esperado`.
+async fn esperar_estado(
+    g: &Gerenciador,
+    id: &str,
+    esperado: &str,
+) -> bunkerd::apps::gerenciador::Situacao {
+    let limite = std::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let estado = g.instalados().await.unwrap();
+        let app = estado.apps.get(id).unwrap().clone();
+        let s = g.situacao(id, &app).await;
+        if s.estado == esperado || std::time::Instant::now() > limite {
+            return s;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "precisa de Docker; roda na VM de testes"]
+async fn estado_parar_e_iniciar_com_docker_de_verdade() {
+    let dados = tempfile::tempdir().unwrap();
+    let g = gerenciador(dados.path());
+    g.instalar("whoami").await.unwrap();
+
+    assert_eq!(
+        esperar_estado(&g, "whoami", "rodando").await.estado,
+        "rodando"
+    );
+    g.parar("whoami").await.unwrap();
+    let s = esperar_estado(&g, "whoami", "parado").await;
+    assert_eq!(s.estado, "parado", "{s:?}");
+    g.iniciar("whoami").await.unwrap();
+    assert_eq!(
+        esperar_estado(&g, "whoami", "rodando").await.estado,
+        "rodando"
+    );
+    g.reiniciar("whoami").await.unwrap();
+    assert_eq!(
+        esperar_estado(&g, "whoami", "rodando").await.estado,
+        "rodando"
+    );
+
+    g.remover("whoami").await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "precisa de Docker; roda na VM de testes"]
+async fn app_que_cai_aparece_com_problema_e_o_log() {
+    let dados = tempfile::tempdir().unwrap();
+    let g = gerenciador(dados.path());
+    g.instalar("quebra").await.unwrap();
+
+    let s = esperar_estado(&g, "quebra", "com-problema").await;
+    println!("{s:?}");
+    g.remover("quebra").await.unwrap();
+    assert_eq!(s.estado, "com-problema", "{s:?}");
+    let motivo = s.motivo.unwrap_or_default();
+    assert!(
+        motivo.contains("arquivo de configuração ausente"),
+        "{motivo}"
+    );
+}

@@ -4,6 +4,7 @@
 //! do app, preparar as pastas, chamar o `docker compose` e só então gravar
 //! o estado. Se algo falhar no meio, o que foi feito é desfeito.
 
+use super::docker::{EstadoDoApp, LeitorBollard, LeitorDocker, resumir};
 use super::estado::{AppInstalado, ArquivoDeEstado};
 use super::executor::{Comando, Executor};
 use super::pastas::{ErroPasta, Pastas};
@@ -38,11 +39,23 @@ pub enum ErroApp {
     Estado(std::io::Error),
 }
 
+/// Quantas linhas de log mostrar quando um app está com problema.
+const LINHAS_DE_LOG_NO_PROBLEMA: usize = 3;
+
+/// Estado de um app para a API: `rodando`, `parado`, `com-problema`,
+/// `em-operacao` ou `desconhecido` (Docker não respondeu).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Situacao {
+    pub estado: &'static str,
+    pub motivo: Option<String>,
+}
+
 pub struct Gerenciador {
     catalogo: Arc<Catalogo>,
     pastas: Pastas,
     executor: Arc<dyn Executor>,
     tailscale: Tailscale,
+    leitor: Arc<dyn LeitorDocker>,
     /// Uma trava por app: duas operações no mesmo app não se atropelam.
     travas: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Uma trava para o arquivo de estado, que é compartilhado.
@@ -60,9 +73,16 @@ impl Gerenciador {
             pastas: Pastas::new(raiz),
             tailscale: Tailscale::new(executor.clone()),
             executor,
+            leitor: Arc::new(LeitorBollard::conectar()),
             travas: Mutex::default(),
             trava_do_estado: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Troca quem lê o estado dos contêineres (nos testes, um leitor falso).
+    pub fn com_leitor(mut self, leitor: Arc<dyn LeitorDocker>) -> Self {
+        self.leitor = leitor;
+        self
     }
 
     /// Para testes: não espera entre as conferências de aprovação do
@@ -123,12 +143,107 @@ impl Gerenciador {
             versao: manifesto.metadados.versao.clone(),
             endereco,
             aviso,
+            parado: false,
         };
         self.alterar_estado(|e| {
             e.apps.insert(id.into(), instalado.clone());
         })
         .await?;
         Ok(instalado)
+    }
+
+    /// Situação de um app instalado, como o dono vê: o estado e, quando há
+    /// problema, as últimas linhas de log de quem falhou.
+    pub async fn situacao(&self, id: &str, app: &AppInstalado) -> Situacao {
+        if self.ocupado(id) {
+            return Situacao {
+                estado: "em-operacao",
+                motivo: None,
+            };
+        }
+        let conteineres = match self.leitor.conteineres(&format!("bunker-{id}")).await {
+            Ok(c) => c,
+            Err(motivo) => {
+                return Situacao {
+                    estado: "desconhecido",
+                    motivo: Some(motivo),
+                };
+            }
+        };
+        match resumir(&conteineres, app.parado) {
+            EstadoDoApp::Rodando => Situacao {
+                estado: "rodando",
+                motivo: None,
+            },
+            EstadoDoApp::Parado => Situacao {
+                estado: "parado",
+                motivo: None,
+            },
+            EstadoDoApp::ComProblema { conteiner } => {
+                let log = self
+                    .leitor
+                    .ultimas_linhas(&conteiner, LINHAS_DE_LOG_NO_PROBLEMA)
+                    .await
+                    .unwrap_or_default()
+                    .join("\n");
+                let motivo = if log.trim().is_empty() {
+                    format!("o contêiner {conteiner} caiu e não deixou log")
+                } else {
+                    format!("{conteiner}: {log}")
+                };
+                Situacao {
+                    estado: "com-problema",
+                    motivo: Some(motivo),
+                }
+            }
+        }
+    }
+
+    pub async fn iniciar(&self, id: &str) -> Result<(), ErroApp> {
+        self.acao(id, "iniciar", &["up", "-d", "--remove-orphans"], false)
+            .await
+    }
+
+    pub async fn parar(&self, id: &str) -> Result<(), ErroApp> {
+        self.acao(id, "parar", &["stop"], true).await
+    }
+
+    pub async fn reiniciar(&self, id: &str) -> Result<(), ErroApp> {
+        self.acao(id, "reiniciar", &["restart"], false).await
+    }
+
+    /// Ação simples num app instalado: trava, roda o compose e anota se o
+    /// dono quer o app parado.
+    async fn acao(
+        &self,
+        id: &str,
+        etapa: &'static str,
+        sub: &[&str],
+        parado: bool,
+    ) -> Result<(), ErroApp> {
+        if self.catalogo.obter(id).is_none() {
+            return Err(ErroApp::ForaDoCatalogo(id.into()));
+        }
+        let _trava = self.travar(id)?;
+        if !self.instalados().await?.apps.contains_key(id) {
+            return Err(ErroApp::NaoInstalado(id.into()));
+        }
+        self.compose(id, etapa, sub).await?;
+        self.alterar_estado(|e| {
+            if let Some(app) = e.apps.get_mut(id) {
+                app.parado = parado;
+            }
+        })
+        .await
+    }
+
+    /// Há uma operação em andamento neste app?
+    fn ocupado(&self, id: &str) -> bool {
+        self.travas
+            .lock()
+            .unwrap()
+            .get(id)
+            .is_some_and(|t| t.try_lock().is_err())
     }
 
     /// Para os contêineres e esquece o app. Os dados ficam na pasta do app

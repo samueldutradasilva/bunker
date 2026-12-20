@@ -63,6 +63,16 @@ impl Cliente {
         .await
     }
 
+    /// Ação sem resposta: `iniciar`, `parar` ou `reiniciar`.
+    pub async fn acao(&self, id: &str, acao: &str) -> Result<(), ErroCliente> {
+        self.enviar(
+            reqwest::Method::POST,
+            &format!("/apps/{}/{}", caminho_seguro(id), caminho_seguro(acao)),
+        )
+        .await
+        .map(|_| ())
+    }
+
     pub async fn remover(&self, id: &str) -> Result<(), ErroCliente> {
         self.enviar(
             reqwest::Method::POST,
@@ -153,12 +163,24 @@ pub fn formatar_instalados(apps: &[api::AppInstalado]) -> String {
     }
     let mut saida = String::new();
     for a in apps {
-        saida.push_str(&format!("{} {}\n", a.id, a.versao));
+        let estado = match a.estado.as_str() {
+            "rodando" => "rodando",
+            "parado" => "parado",
+            "com-problema" => "⚠ com problema",
+            "em-operacao" => "em operação",
+            _ => "estado desconhecido",
+        };
+        saida.push_str(&format!("{} {}  {estado}\n", a.id, a.versao));
+        if let Some(motivo) = &a.motivo {
+            for linha in motivo.lines() {
+                saida.push_str(&format!("  │ {linha}\n"));
+            }
+        }
         if let Some(endereco) = &a.endereco {
             saida.push_str(&format!("  {endereco}\n"));
         }
         if let Some(aviso) = &a.aviso {
-            saida.push_str(&format!("  ⚠ sem endereço HTTPS: {aviso}\n"));
+            saida.push_str(&format!("  ⚠ endereço HTTPS: {aviso}\n"));
         }
     }
     saida
@@ -167,6 +189,32 @@ pub fn formatar_instalados(apps: &[api::AppInstalado]) -> String {
 #[cfg(test)]
 mod testes {
     use super::caminho_seguro;
+
+    #[test]
+    fn listagem_mostra_estado_motivo_e_endereco() {
+        let apps = vec![
+            bunker_core::api::AppInstalado {
+                id: "escuta".into(),
+                versao: "0.1.0".into(),
+                endereco: Some("https://escuta.x.ts.net".into()),
+                aviso: None,
+                estado: "rodando".into(),
+                motivo: None,
+            },
+            bunker_core::api::AppInstalado {
+                id: "vaultwarden".into(),
+                versao: "1.37.5".into(),
+                endereco: None,
+                aviso: None,
+                estado: "com-problema".into(),
+                motivo: Some("vw-1: erro 1\nerro 2".into()),
+            },
+        ];
+        assert_eq!(
+            super::formatar_instalados(&apps),
+            "escuta 0.1.0  rodando\n  https://escuta.x.ts.net\nvaultwarden 1.37.5  ⚠ com problema\n  │ vw-1: erro 1\n  │ erro 2\n"
+        );
+    }
 
     #[test]
     fn id_estranho_nao_muda_a_rota() {

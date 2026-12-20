@@ -50,6 +50,12 @@ pub struct AppInstalado {
     /// Por que o app ficou sem endereço, quando ficou.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aviso: Option<String>,
+    /// `rodando`, `parado`, `com-problema`, `em-operacao` ou `desconhecido`.
+    #[serde(default)]
+    pub estado: String,
+    /// Detalhe do estado, como as últimas linhas de log de um problema.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motivo: Option<String>,
 }
 
 /// Corpo de toda resposta de erro da API.

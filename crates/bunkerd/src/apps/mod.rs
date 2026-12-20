@@ -1,5 +1,6 @@
 //! Gerência de apps: instalar e remover com o `docker compose`.
 
+pub mod docker;
 pub mod estado;
 pub mod executor;
 pub mod gerenciador;
