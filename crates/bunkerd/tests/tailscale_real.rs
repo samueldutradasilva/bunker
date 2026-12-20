@@ -48,23 +48,11 @@ async fn publica_e_retira_o_endereco_https_do_app() {
         "resolve: {}",
         rodar("getent", &["hosts", "whoami.tail73b6ba.ts.net"]).await
     );
-    let https = rodar(
-        "curl",
-        &[
-            "-sS",
-            "-m",
-            "20",
-            "-o",
-            "/dev/null",
-            "-w",
-            "%{http_code}",
-            &format!("{}/", app.endereco.clone().unwrap_or_default()),
-        ],
-    )
-    .await;
-    println!("curl https: {https}");
-
+    // Não abre o endereço HTTPS aqui: cada primeiro acesso pede um
+    // certificado ao Let's Encrypt, que permite só 5 por nome por semana
+    // (docs/aprendizados.md).
     let endereco = app.endereco.expect("o app deveria ganhar um endereço");
+    assert_eq!(app.aviso, None, "o svc:whoami está no autoApprovers da VM");
     assert!(endereco.starts_with("https://whoami."), "{endereco}");
     let serve = rodar("tailscale", &["serve", "status", "--json"]).await;
     assert!(serve.contains("svc:whoami"), "{serve}");

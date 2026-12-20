@@ -65,6 +65,13 @@ impl Gerenciador {
         }
     }
 
+    /// Para testes: não espera entre as conferências de aprovação do
+    /// Service no Tailscale.
+    pub fn sem_espera_do_tailscale(mut self) -> Self {
+        self.tailscale = Tailscale::new(self.executor.clone()).sem_espera();
+        self
+    }
+
     pub fn catalogo(&self) -> &Catalogo {
         &self.catalogo
     }
@@ -101,7 +108,12 @@ impl Gerenciador {
             .publicar(id, manifesto.metadados.porta_web)
             .await
         {
-            Ok(endereco) => (Some(endereco), None),
+            Ok((endereco, aviso)) => {
+                if let Some(a) = &aviso {
+                    tracing::warn!("{id}: {a}");
+                }
+                (Some(endereco), aviso)
+            }
             Err(motivo) => {
                 tracing::warn!("{id} sem endereço HTTPS: {motivo}");
                 (None, Some(motivo))

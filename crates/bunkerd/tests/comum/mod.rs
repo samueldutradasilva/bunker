@@ -27,7 +27,8 @@ pub fn catalogo_do_repositorio() -> Arc<Catalogo> {
 pub fn bancada() -> Bancada {
     let executor = Arc::new(ExecutorFalso::default());
     let dados = tempfile::tempdir().unwrap();
-    let gerenciador = Gerenciador::new(catalogo_do_repositorio(), dados.path(), executor.clone());
+    let gerenciador = Gerenciador::new(catalogo_do_repositorio(), dados.path(), executor.clone())
+        .sem_espera_do_tailscale();
     Bancada {
         estado: bunkerd::Estado {
             gerenciador: Arc::new(gerenciador),

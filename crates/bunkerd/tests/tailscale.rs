@@ -5,19 +5,22 @@ mod comum;
 use axum::http::StatusCode;
 
 const STATUS_COM_TAG: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"DNSName":"ubuntu-server.tail73b6ba.ts.net.","Tags":["tag:bunker"]}}"#;
+/// Como o `tailscale status --json` real fica depois da aprovação: a
+/// máquina aparece como host dos Services em `CapMap."service-host"`.
+const STATUS_APROVADO: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"Tags":["tag:bunker"],"CapMap":{"service-host":[{"svc:vaultwarden":["100.103.92.6"],"svc:escuta":["100.103.92.5","fd7a:115c:a1e0::92c:5c06"]}]}}}"#;
 const STATUS_SEM_TAG: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"DNSName":"ubuntu-server.tail73b6ba.ts.net."}}"#;
 
 #[tokio::test]
 async fn instalar_publica_so_a_porta_web_e_devolve_o_endereco() {
     let b = comum::bancada();
     b.executor
-        .responder("tailscale status --json", STATUS_COM_TAG);
+        .responder("tailscale status --json", STATUS_APROVADO);
     let (status, corpo) = b.post("/apps/vaultwarden/instalar").await;
     assert_eq!(status, StatusCode::OK, "{corpo}");
     assert_eq!(corpo["endereco"], "https://vaultwarden.tail73b6ba.ts.net");
     assert!(corpo.get("aviso").is_none(), "{corpo}");
     assert_eq!(
-        b.executor.historico_de("tailscale"),
+        b.executor.historico_de("tailscale")[..2],
         [
             "tailscale status --json",
             "tailscale serve --service=svc:vaultwarden --https=443 127.0.0.1:18081",
@@ -135,4 +138,42 @@ async fn estado_antigo_sem_endereco_continua_legivel() {
     let (_, lista) = b.get("/apps").await;
     assert_eq!(lista[0]["id"], "escuta");
     assert!(lista[0].get("endereco").is_none());
+}
+
+#[tokio::test]
+async fn service_sem_aprovacao_tem_endereco_mas_avisa_aguardando() {
+    let b = comum::bancada();
+    // Tag presente, mas a máquina ainda não é host aprovado de nenhum Service.
+    b.executor
+        .responder("tailscale status --json", STATUS_COM_TAG);
+    let (status, corpo) = b.post("/apps/vaultwarden/instalar").await;
+    assert_eq!(status, StatusCode::OK, "{corpo}");
+    assert_eq!(corpo["endereco"], "https://vaultwarden.tail73b6ba.ts.net");
+    let aviso = corpo["aviso"].as_str().unwrap();
+    assert!(aviso.starts_with("aguardando o Tailscale"), "{aviso}");
+    assert!(aviso.contains("admin/services"), "{aviso}");
+    // Conferiu a aprovação mais de uma vez antes de desistir.
+    let consultas = b
+        .executor
+        .historico_de("tailscale")
+        .iter()
+        .filter(|l| l.as_str() == "tailscale status --json")
+        .count();
+    assert!(consultas > 2, "{consultas}");
+}
+
+#[tokio::test]
+async fn aprovacao_de_outro_service_nao_conta() {
+    let b = comum::bancada();
+    b.executor
+        .responder("tailscale status --json", STATUS_APROVADO);
+    // svc:home-assistant não está no service-host do STATUS_APROVADO.
+    let (_, corpo) = b.post("/apps/home-assistant/instalar").await;
+    assert!(
+        corpo["aviso"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with("aguardando o Tailscale"),
+        "{corpo}"
+    );
 }
