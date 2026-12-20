@@ -59,6 +59,16 @@ impl Bancada {
         (status, serde_json::from_slice(&bytes).unwrap_or_default())
     }
 
+    /// Pedido cuja resposta é um fluxo: devolve o status e o corpo cru,
+    /// para o teste ler pedaço por pedaço (ou largar).
+    pub async fn abrir(&self, caminho: &str) -> (StatusCode, axum::body::Body) {
+        let resposta = bunkerd::rotas(self.estado.clone())
+            .oneshot(Request::get(caminho).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        (resposta.status(), resposta.into_body())
+    }
+
     pub async fn get(&self, caminho: &str) -> (StatusCode, serde_json::Value) {
         self.pedir(Method::GET, caminho).await
     }

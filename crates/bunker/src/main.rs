@@ -34,6 +34,16 @@ enum ComandoApps {
     Instalar { id: String },
     /// Para e remove um app. Os dados dele continuam no disco.
     Remover { id: String },
+    /// Mostra o log de um app.
+    Logs {
+        id: String,
+        /// Quantas linhas do fim mostrar (até 1000).
+        #[arg(short = 'n', long, default_value_t = 100)]
+        linhas: usize,
+        /// Continua mostrando as linhas novas, até Ctrl+C.
+        #[arg(short, long)]
+        seguir: bool,
+    },
     /// Liga um app instalado que estava parado.
     Iniciar { id: String },
     /// Para um app sem removê-lo.
@@ -73,6 +83,25 @@ async fn main() -> ExitCode {
                     (None, None) => {}
                 }
             })
+        }
+        Comando::Apps {
+            comando: Some(ComandoApps::Logs { id, linhas, seguir }),
+        } => {
+            if seguir {
+                cliente
+                    .seguir_logs(&id, linhas, |texto| {
+                        use std::io::Write;
+                        print!("{texto}");
+                        let _ = std::io::stdout().flush();
+                    })
+                    .await
+            } else {
+                cliente.logs(&id, linhas).await.map(|linhas| {
+                    for l in linhas {
+                        println!("{l}");
+                    }
+                })
+            }
         }
         Comando::Apps {
             comando: Some(ComandoApps::Iniciar { id }),

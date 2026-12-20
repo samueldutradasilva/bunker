@@ -76,3 +76,62 @@ async fn instalar_e_remover_pela_cli_mostram_o_motivo_do_daemon() {
     cliente.remover("escuta").await.unwrap();
     assert_eq!(cliente.instalados().await.unwrap(), vec![]);
 }
+
+#[tokio::test]
+async fn seguir_logs_pela_cli_recebe_as_linhas_ao_vivo() {
+    // bunkerd real (por TCP) com leitor de Docker falso.
+    let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo");
+    let (catalogo, _) = Catalogo::carregar(&raiz).unwrap();
+    let docker = Arc::new(bunkerd::apps::docker::LeitorFalso::default());
+    let estado = bunkerd::Estado {
+        gerenciador: Arc::new(
+            bunkerd::apps::Gerenciador::new(
+                Arc::new(catalogo),
+                tempfile::tempdir().unwrap().keep(),
+                Arc::new(bunkerd::apps::executor::ExecutorFalso::default()),
+            )
+            .sem_espera_do_tailscale()
+            .com_leitor(docker.clone()),
+        ),
+    };
+    let listener = bunkerd::escutar(EnderecoLocal::na_porta(0)).await.unwrap();
+    let endereco = EnderecoLocal::novo(listener.local_addr().unwrap()).unwrap();
+    tokio::spawn(bunkerd::servir(listener, estado));
+    let cliente = Cliente::new(endereco);
+    cliente.instalar("escuta").await.unwrap();
+    docker.definir(
+        "bunker-escuta",
+        vec![bunkerd::apps::docker::InfoConteiner {
+            nome: "e-1".into(),
+            situacao: bunkerd::apps::docker::SituacaoDoConteiner::Rodando,
+        }],
+    );
+    docker.definir_log("e-1", &["antes"]);
+
+    let recebido = Arc::new(std::sync::Mutex::new(String::new()));
+    let r = recebido.clone();
+    let tarefa = tokio::spawn(async move {
+        cliente
+            .seguir_logs("escuta", 10, |t| r.lock().unwrap().push_str(t))
+            .await
+    });
+    // Espera o acompanhamento abrir e manda uma linha nova.
+    while docker
+        .fluxos_abertos
+        .load(std::sync::atomic::Ordering::SeqCst)
+        == 0
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    docker.escrever("e-1", "depois");
+    let limite = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !recebido.lock().unwrap().contains("depois") {
+        assert!(
+            std::time::Instant::now() < limite,
+            "a linha nova não chegou"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(*recebido.lock().unwrap(), "antes\ndepois\n");
+    tarefa.abort();
+}

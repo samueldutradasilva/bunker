@@ -63,3 +63,9 @@ pub struct AppInstalado {
 pub struct Erro {
     pub erro: String,
 }
+
+/// Resposta de `GET /apps/{id}/logs`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Logs {
+    pub linhas: Vec<String>,
+}
