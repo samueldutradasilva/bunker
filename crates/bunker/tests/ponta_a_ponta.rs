@@ -73,7 +73,7 @@ async fn instalar_e_remover_pela_cli_mostram_o_motivo_do_daemon() {
     assert_eq!(erro.to_string(), "o app \"escuta\" já está instalado");
     let erro = cliente.instalar("../../etc").await.unwrap_err();
     assert_eq!(erro.to_string(), "o app \"../../etc\" não está no catálogo");
-    cliente.remover("escuta").await.unwrap();
+    cliente.remover("escuta", false).await.unwrap();
     assert_eq!(cliente.instalados().await.unwrap(), vec![]);
 }
 
@@ -134,4 +134,27 @@ async fn seguir_logs_pela_cli_recebe_as_linhas_ao_vivo() {
     }
     assert_eq!(*recebido.lock().unwrap(), "antes\ndepois\n");
     tarefa.abort();
+}
+
+#[tokio::test]
+async fn cli_confirma_permissao_e_apaga_dados_quando_pedido() {
+    let cliente = Cliente::new(bunkerd_de_teste().await);
+    let erro = cliente.instalar("home-assistant").await.unwrap_err();
+    assert!(
+        erro.to_string()
+            .ends_with("bunker apps instalar home-assistant --permitir rede-do-host"),
+        "{erro}"
+    );
+    let app = cliente
+        .instalar_permitindo("home-assistant", &["rede-do-host".into()])
+        .await
+        .unwrap();
+    assert_eq!(app.id, "home-assistant");
+    cliente.remover("home-assistant", true).await.unwrap();
+    // Os dados já foram apagados e o app não está instalado: nada a fazer.
+    let erro = cliente.remover("home-assistant", true).await.unwrap_err();
+    assert_eq!(
+        erro.to_string(),
+        "o app \"home-assistant\" não está instalado"
+    );
 }

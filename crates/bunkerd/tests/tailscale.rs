@@ -168,7 +168,9 @@ async fn aprovacao_de_outro_service_nao_conta() {
     b.executor
         .responder("tailscale status --json", STATUS_APROVADO);
     // svc:home-assistant não está no service-host do STATUS_APROVADO.
-    let (_, corpo) = b.post("/apps/home-assistant/instalar").await;
+    let (_, corpo) = b
+        .post("/apps/home-assistant/instalar?permitir=rede-do-host")
+        .await;
     assert!(
         corpo["aviso"]
             .as_str()

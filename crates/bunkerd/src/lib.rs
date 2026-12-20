@@ -95,11 +95,28 @@ async fn para_api(
     }
 }
 
+#[derive(serde::Deserialize)]
+struct PedidoDeInstalacao {
+    /// Permissões confirmadas pelo dono, separadas por vírgula
+    /// (`?permitir=rede-do-host`). Nome desconhecido não confirma nada.
+    #[serde(default)]
+    permitir: String,
+}
+
 async fn instalar(
     State(estado): State<Estado>,
     Path(id): Path<String>,
+    axum::extract::Query(pedido): axum::extract::Query<PedidoDeInstalacao>,
 ) -> Result<Json<api::AppInstalado>, ErroApi> {
-    let app = estado.gerenciador.instalar(&id).await?;
+    let permitidas: Vec<_> = pedido
+        .permitir
+        .split(',')
+        .filter_map(|n| bunker_core::manifesto::Permissao::pelo_nome(n.trim()))
+        .collect();
+    let app = estado
+        .gerenciador
+        .instalar_permitindo(&id, &permitidas)
+        .await?;
     tracing::info!("app {id} {} instalado", app.versao);
     Ok(Json(para_api(&estado.gerenciador, id, app).await))
 }
@@ -174,12 +191,24 @@ async fn reiniciar(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(serde::Deserialize)]
+struct PedidoDeRemocao {
+    #[serde(default)]
+    apagar_dados: bool,
+}
+
 async fn remover(
     State(estado): State<Estado>,
     Path(id): Path<String>,
+    axum::extract::Query(pedido): axum::extract::Query<PedidoDeRemocao>,
 ) -> Result<StatusCode, ErroApi> {
-    estado.gerenciador.remover(&id).await?;
-    tracing::info!("app {id} removido");
+    if pedido.apagar_dados {
+        estado.gerenciador.remover_e_apagar_dados(&id).await?;
+        tracing::info!("app {id} removido, dados apagados");
+    } else {
+        estado.gerenciador.remover(&id).await?;
+        tracing::info!("app {id} removido, dados mantidos");
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -196,6 +225,8 @@ impl IntoResponse for ErroApi {
     fn into_response(self) -> Response {
         let status = match &self.0 {
             ErroApp::ForaDoCatalogo(_) => StatusCode::NOT_FOUND,
+            ErroApp::PermissaoNaoConfirmada { .. } => StatusCode::FORBIDDEN,
+            ErroApp::DadosNaoApagados { .. } => StatusCode::CONFLICT,
             ErroApp::Ocupado(_)
             | ErroApp::JaInstalado(_)
             | ErroApp::JaAtualizado { .. }
