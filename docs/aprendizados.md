@@ -26,3 +26,12 @@ O "tempo esgotado" no celular tinha uma causa boba: o `docker run` do usuário f
 
 ## Ideia para o marco 2: identidade pelo Tailscale (2026-12-20)
 O `tailscale serve` manda ao app os cabeçalhos `Tailscale-User-Login` e `Tailscale-User-Name` de quem acessou. O login da interface do Bunker pode se apoiar nisso. Avaliar na spec do marco 2 (só vale atrás do serve; nunca confiar no cabeçalho vindo de outro caminho).
+
+## Teste falso que finge cobrir o caso (2026-12-20)
+Na T07, um teste chamou `falhar_quando` duas vezes achando que eram dois gatilhos; a segunda substituiu a primeira, todos os `up` falharam (inclusive o da volta) e o teste passou mesmo assim. Isso escondeu um defeito real: a mensagem prometia "o app continua na versão anterior" quando a volta também falhava. Agora há `falhar_uma_vez` e um teste para a volta que falha. Regra: todo teste de "volta" afirma que o comando da volta rodou e deu certo, não só o resultado final.
+
+## Mutação que não compila não conta (2026-12-20)
+Ao quebrar o código de propósito para ver o teste falhar, uma mutação com chave desbalanceada dá "0 testes vermelhos" porque nada compilou. Conferir que a mutação compila antes de concluir que o teste não morde.
+
+## Aprovação do Tailscale às vezes passa de 10 s (2026-12-20)
+Na T07, o `tailscale_real` falhou uma vez porque o `service-host` não apareceu nas 5 tentativas de 2 s, e passou ao rodar de novo. Além do teste instável, há efeito para o dono: o aviso "aguardando o Tailscale" fica gravado no estado mesmo depois de a aprovação chegar. A tratar na T09: rever o aviso a cada `bunker apps` (ler o `service-host` de novo) em vez de só na instalação.

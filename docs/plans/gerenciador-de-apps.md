@@ -85,9 +85,11 @@
 **Bloqueada por:** T05
 **Delegação:** nenhum.
 **Critérios de aceite:**
-- [ ] Atualização que falha volta à versão anterior do manifesto e deixa o app rodando.
+- [x] Atualização que falha volta à versão anterior do manifesto e deixa o app rodando.
 **Verificação:** testes com executor falso (sucesso e falha); teste `--ignored` na VM com duas versões do app de teste.
 **Segurança:** novo manifesto passa pelo validador antes de qualquer comando; teste.
+
+**Feito (2026-12-20):** o validador roda quando o catálogo é carregado, antes de qualquer comando; um manifesto recusado nem chega a `atualizar` (testes de T02). Uma segunda validação dentro de `atualizar` ficaria sem caminho para testar e foi retirada. Se a volta à versão anterior também falhar, o erro diz que o app pode estar parado, em vez de prometer que continua rodando.
 
 ## T08: Remover com escolha de dados e aviso de permissões
 **Entrega:** remover pergunta se apaga os dados; instalar um app com permissão especial exige confirmação explícita.

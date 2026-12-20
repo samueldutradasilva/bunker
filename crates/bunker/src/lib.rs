@@ -74,6 +74,14 @@ impl Cliente {
         .map(|_| ())
     }
 
+    pub async fn atualizar(&self, id: &str) -> Result<api::AppInstalado, ErroCliente> {
+        self.pedir(
+            reqwest::Method::POST,
+            &format!("/apps/{}/atualizar", caminho_seguro(id)),
+        )
+        .await
+    }
+
     pub async fn remover(&self, id: &str) -> Result<(), ErroCliente> {
         self.enviar(
             reqwest::Method::POST,
@@ -235,6 +243,12 @@ pub fn formatar_instalados(apps: &[api::AppInstalado]) -> String {
         if let Some(aviso) = &a.aviso {
             saida.push_str(&format!("  ⚠ endereço HTTPS: {aviso}\n"));
         }
+        if let Some(nova) = &a.versao_disponivel {
+            saida.push_str(&format!(
+                "  ⬆ versão {nova} disponível: bunker apps atualizar {}\n",
+                a.id
+            ));
+        }
     }
     saida
 }
@@ -253,6 +267,7 @@ mod testes {
                 aviso: None,
                 estado: "rodando".into(),
                 motivo: None,
+                versao_disponivel: Some("0.2.0".into()),
             },
             bunker_core::api::AppInstalado {
                 id: "vaultwarden".into(),
@@ -261,11 +276,12 @@ mod testes {
                 aviso: None,
                 estado: "com-problema".into(),
                 motivo: Some("vw-1: erro 1\nerro 2".into()),
+                versao_disponivel: None,
             },
         ];
         assert_eq!(
             super::formatar_instalados(&apps),
-            "escuta 0.1.0  rodando\n  https://escuta.x.ts.net\nvaultwarden 1.37.5  ⚠ com problema\n  │ vw-1: erro 1\n  │ erro 2\n"
+            "escuta 0.1.0  rodando\n  https://escuta.x.ts.net\n  ⬆ versão 0.2.0 disponível: bunker apps atualizar escuta\nvaultwarden 1.37.5  ⚠ com problema\n  │ vw-1: erro 1\n  │ erro 2\n"
         );
     }
 

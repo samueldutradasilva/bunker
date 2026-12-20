@@ -34,6 +34,9 @@ enum ComandoApps {
     Instalar { id: String },
     /// Para e remove um app. Os dados dele continuam no disco.
     Remover { id: String },
+    /// Atualiza um app para a versão do catálogo. Se falhar, ele volta
+    /// para a versão anterior.
+    Atualizar { id: String },
     /// Mostra o log de um app.
     Logs {
         id: String,
@@ -83,6 +86,15 @@ async fn main() -> ExitCode {
                     (None, None) => {}
                 }
             })
+        }
+        Comando::Apps {
+            comando: Some(ComandoApps::Atualizar { id }),
+        } => {
+            println!("Atualizando {id}. Baixar a versão nova pode levar alguns minutos...");
+            cliente
+                .atualizar(&id)
+                .await
+                .map(|app| println!("{} atualizado para {}.", app.id, app.versao))
         }
         Comando::Apps {
             comando: Some(ComandoApps::Logs { id, linhas, seguir }),

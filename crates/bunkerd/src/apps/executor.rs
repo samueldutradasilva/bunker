@@ -62,6 +62,8 @@ pub struct ExecutorFalso {
     /// Saídas combinadas: o primeiro par cujo trecho aparece na linha de
     /// comando (programa + argumentos) responde com aquele stdout.
     respostas: Mutex<Vec<(String, String)>>,
+    /// Falha só no primeiro comando que contiver o trecho.
+    falhar_uma_vez: Mutex<Option<String>>,
 }
 
 impl ExecutorFalso {
@@ -84,6 +86,12 @@ impl ExecutorFalso {
     /// O próximo comando cujos argumentos contenham `trecho` falha.
     pub fn falhar_quando(&self, trecho: &str) {
         *self.falhar_quando.lock().unwrap() = Some(trecho.to_string());
+    }
+
+    /// Só o primeiro comando cujos argumentos contenham `trecho` falha;
+    /// os seguintes passam.
+    pub fn falhar_uma_vez(&self, trecho: &str) {
+        *self.falhar_uma_vez.lock().unwrap() = Some(trecho.to_string());
     }
 
     /// Faz os próximos comandos esperarem até `liberar` ser chamado.
@@ -121,6 +129,14 @@ impl Executor for ExecutorFalso {
             .unwrap()
             .as_deref()
             .is_some_and(|t| linha.contains(t));
+        let falha = falha || {
+            let mut uma_vez = self.falhar_uma_vez.lock().unwrap();
+            let bate = uma_vez.as_deref().is_some_and(|t| linha.contains(t));
+            if bate {
+                *uma_vez = None;
+            }
+            bate
+        };
         self.comandos.lock().unwrap().push(comando);
         let porteira = self.porteira.lock().unwrap().clone();
         Box::pin(async move {

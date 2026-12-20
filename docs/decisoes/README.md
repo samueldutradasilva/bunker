@@ -10,3 +10,4 @@
 | 0006 | Nome HTTPS por app (Tailscale Services); licença Apache-2.0 | usuário | 2026-12-15 | aceita | docs do Tailscale |
 | 0007 | Validador de manifestos por lista de permitidos | agente | 2026-12-15 | aceita | — |
 | 0008 | Testes com Docker real na VM do Umbrel, por runner próprio | usuário | 2026-12-17 | aceita | — |
+| 0009 | Atualizar sempre sobe o app, mesmo parado pelo dono | agente, aprovado pelo usuário | 2026-12-20 | aceita | — |
