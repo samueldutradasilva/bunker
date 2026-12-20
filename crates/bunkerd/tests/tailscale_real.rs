@@ -1,6 +1,7 @@
-//! Endereço HTTPS com o Tailscale de verdade. Desligado por padrão; roda
-//! na VM de testes (que tem a tag tag:bunker e o Service svc:whoami
-//! definido e aprovado) com:
+//! Endereço HTTPS com o Tailscale de verdade. Desligado por padrão e fora
+//! do CI desde a decisão 0011: só o operador do Tailscale pode publicar, e
+//! na VM o operador é o serviço `bunker`. Para rodar à mão, o usuário que
+//! roda o teste precisa ser o operador (tag:bunker e svc:whoami aprovado):
 //!
 //! ```sh
 //! cargo test -p bunkerd --test tailscale_real -- --ignored --nocapture

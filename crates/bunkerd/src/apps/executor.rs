@@ -67,12 +67,14 @@ pub struct ExecutorFalso {
 }
 
 impl ExecutorFalso {
-    /// Comandos cuja linha contenha `trecho` respondem `stdout`.
+    /// Comandos cuja linha contenha `trecho` respondem `stdout`. A resposta
+    /// mais nova para o mesmo trecho vale, para simular uma mudança no meio
+    /// do teste (por exemplo, a aprovação do Tailscale chegando).
     pub fn responder(&self, trecho: &str, stdout: &str) {
         self.respostas
             .lock()
             .unwrap()
-            .push((trecho.to_string(), stdout.to_string()));
+            .insert(0, (trecho.to_string(), stdout.to_string()));
     }
 
     /// Só os comandos de um programa (`docker`, `tailscale`).

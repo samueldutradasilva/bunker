@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Instala (ou atualiza) o Bunker como serviço na VM de testes.
+# Decisões 0010 e 0011: usuário "bunker", só CAP_CHOWN, operador do Tailscale.
+#
+# Rode a partir de uma cópia do repositório na VM (preparada com
+# scripts/preparar-vm.sh):
+#
+#   sudo bash scripts/instalar-bunker.sh
+#
+# Pode ser rodado de novo para atualizar: recompila, troca os binários e o
+# catálogo e reinicia o serviço. Os apps instalados continuam rodando.
+set -euo pipefail
+
+USUARIO=bunker
+USUARIO_CI=bunker-ci
+DADOS=/var/lib/bunker
+CATALOGO=/usr/local/share/bunker/catalogo
+FONTE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COPIA=/var/tmp/bunker-fonte
+
+if [[ $EUID -ne 0 ]]; then
+  echo "Rode com sudo: sudo bash $0" >&2
+  exit 1
+fi
+
+echo "== Conferindo o que a VM precisa ter"
+for prog in docker tailscale systemctl; do
+  command -v "$prog" >/dev/null || { echo "Falta $prog. Rode antes: sudo bash scripts/preparar-vm.sh" >&2; exit 1; }
+done
+id "$USUARIO_CI" >/dev/null 2>&1 || { echo "Falta o usuário $USUARIO_CI (scripts/preparar-vm.sh)." >&2; exit 1; }
+[[ -f "$FONTE/Cargo.toml" && -f "$FONTE/deploy/bunkerd.service" ]] || { echo "Não achei o repositório em $FONTE." >&2; exit 1; }
+
+# Uma linha só: "sudo -i" junta as linhas de um comando e quebra o "if".
+como_ci() { sudo -u "$USUARIO_CI" -H bash -c "$1"; }
+
+echo "== Compilando (como $USUARIO_CI, que tem o Rust)"
+# Cópia limpa da fonte, de dono $USUARIO_CI: ele não enxerga a pasta pessoal de outros usuários.
+rm -rf "$COPIA"
+mkdir -p "$COPIA"
+tar -C "$FONTE" --exclude=./target --exclude=./.git -cf - . | tar -C "$COPIA" -xf -
+chown -R "$USUARIO_CI:$USUARIO_CI" "$COPIA"
+como_ci "cd $COPIA && CARGO_TARGET_DIR=\$HOME/cache/bunker-release \$HOME/.cargo/bin/cargo build --release --locked -p bunkerd -p bunker"
+BINARIOS="$(getent passwd "$USUARIO_CI" | cut -d: -f6)/cache/bunker-release/release"
+
+echo "== Usuário $USUARIO (roda o serviço; no grupo docker)"
+if ! id "$USUARIO" >/dev/null 2>&1; then
+  useradd --system --home-dir "$DADOS" --no-create-home --shell /usr/sbin/nologin "$USUARIO"
+fi
+usermod -aG docker "$USUARIO"
+
+echo "== Binários e catálogo"
+install -m 0755 "$BINARIOS/bunkerd" /usr/local/bin/bunkerd
+install -m 0755 "$BINARIOS/bunker" /usr/local/bin/bunker
+# O catálogo é do root e só lido pelo serviço.
+rm -rf "$CATALOGO"
+install -d -m 0755 "$(dirname "$CATALOGO")"
+cp -r "$FONTE/catalogo" "$CATALOGO"
+chown -R root:root "$CATALOGO"
+chmod -R u=rwX,go=rX "$CATALOGO"
+
+echo "== Tailscale: $USUARIO vira o operador (decisão 0011)"
+tailscale set --operator="$USUARIO"
+
+echo "== Serviço systemd"
+install -m 0644 "$FONTE/deploy/bunkerd.service" /etc/systemd/system/bunkerd.service
+systemctl daemon-reload
+systemctl enable bunkerd.service >/dev/null
+systemctl restart bunkerd.service
+
+echo "== Conferência"
+for _ in $(seq 1 20); do
+  if /usr/local/bin/bunker versao >/dev/null 2>&1; then break; fi
+  sleep 0.5
+done
+systemctl --no-pager --lines=5 status bunkerd.service || true
+/usr/local/bin/bunker versao
+/usr/local/bin/bunker apps catalogo
+echo
+echo "Pronto. O roteiro de aceite está em docs/aceite-marco-1.md."

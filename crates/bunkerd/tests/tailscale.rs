@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 const STATUS_COM_TAG: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"DNSName":"ubuntu-server.tail73b6ba.ts.net.","Tags":["tag:bunker"]}}"#;
 /// Como o `tailscale status --json` real fica depois da aprovação: a
 /// máquina aparece como host dos Services em `CapMap."service-host"`.
-const STATUS_APROVADO: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"Tags":["tag:bunker"],"CapMap":{"service-host":[{"svc:vaultwarden":["100.103.92.6"],"svc:vaultwarden":["100.103.92.5","fd7a:115c:a1e0::92c:5c06"]}]}}}"#;
+const STATUS_APROVADO: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"Tags":["tag:bunker"],"CapMap":{"service-host":[{"svc:vaultwarden":["100.103.92.6"],"svc:escuta":["100.103.92.5","fd7a:115c:a1e0::92c:5c06"]}]}}}"#;
 const STATUS_SEM_TAG: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"DNSName":"ubuntu-server.tail73b6ba.ts.net."}}"#;
 
 #[tokio::test]
@@ -177,5 +177,51 @@ async fn aprovacao_de_outro_service_nao_conta() {
             .unwrap_or("")
             .starts_with("aguardando o Tailscale"),
         "{corpo}"
+    );
+}
+
+#[tokio::test]
+async fn aviso_some_quando_a_aprovacao_chega_depois() {
+    let b = comum::bancada();
+    b.executor
+        .responder("tailscale status --json", STATUS_COM_TAG);
+    let (_, corpo) = b.post("/apps/vaultwarden/instalar").await;
+    assert!(
+        corpo["aviso"]
+            .as_str()
+            .unwrap()
+            .starts_with("aguardando o Tailscale"),
+        "{corpo}"
+    );
+
+    // Ainda sem aprovação: o aviso continua.
+    let (_, lista) = b.get("/apps").await;
+    assert!(lista[0]["aviso"].is_string(), "{lista}");
+
+    // A aprovação chega: a próxima listagem já não mostra o aviso, e o
+    // estado gravado também muda.
+    b.executor
+        .responder("tailscale status --json", STATUS_APROVADO);
+    let (_, lista) = b.get("/apps").await;
+    assert!(lista[0].get("aviso").is_none(), "{lista}");
+    assert_eq!(
+        lista[0]["endereco"],
+        "https://vaultwarden.tail73b6ba.ts.net"
+    );
+    let estado = std::fs::read_to_string(b.dados.path().join("estado.json")).unwrap();
+    assert!(!estado.contains("aguardando"), "{estado}");
+}
+
+#[tokio::test]
+async fn aviso_de_app_sem_endereco_nao_e_apagado_pela_aprovacao_de_outro() {
+    let b = comum::bancada();
+    // Tailscale fora do ar na instalação: sem endereço, com aviso.
+    b.post("/apps/vaultwarden/instalar").await;
+    b.executor
+        .responder("tailscale status --json", STATUS_APROVADO);
+    let (_, lista) = b.get("/apps").await;
+    assert!(
+        lista[0]["aviso"].is_string(),
+        "sem endereço, o aviso fica: {lista}"
     );
 }

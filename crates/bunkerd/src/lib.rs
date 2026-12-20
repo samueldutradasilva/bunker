@@ -71,6 +71,9 @@ async fn catalogo(State(estado): State<Estado>) -> Json<Vec<AppDoCatalogo>> {
 }
 
 async fn instalados(State(estado): State<Estado>) -> Result<Json<Vec<api::AppInstalado>>, ErroApi> {
+    if let Err(e) = estado.gerenciador.revisar_avisos().await {
+        tracing::warn!("ao revisar avisos do Tailscale: {e}");
+    }
     let arquivo = estado.gerenciador.instalados().await?;
     let mut lista = Vec::new();
     for (id, app) in arquivo.apps {
