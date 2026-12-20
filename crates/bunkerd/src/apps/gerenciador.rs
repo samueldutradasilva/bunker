@@ -8,6 +8,7 @@ use super::docker::{EstadoDoApp, FluxoDeLinhas, LeitorBollard, LeitorDocker, res
 use super::estado::{AppInstalado, ArquivoDeEstado};
 use super::executor::{Comando, Executor};
 use super::pastas::{ErroPasta, Pastas};
+use super::segredos;
 use super::tailscale::Tailscale;
 use bunker_core::catalogo::Catalogo;
 use bunker_core::manifesto::{ARQUIVO_COMPOSE, Manifesto, Permissao};
@@ -280,6 +281,18 @@ impl Gerenciador {
             .filter(|v| v != instalada)
     }
 
+    /// Segredos gerados para um app instalado, para o dono configurar o
+    /// que conversa com ele (por exemplo, a chave da API do Escuta).
+    pub async fn segredos(&self, id: &str) -> Result<segredos::Segredos, ErroApp> {
+        if self.catalogo.obter(id).is_none() {
+            return Err(ErroApp::ForaDoCatalogo(id.into()));
+        }
+        if !self.instalados().await?.apps.contains_key(id) {
+            return Err(ErroApp::NaoInstalado(id.into()));
+        }
+        Ok(segredos::ler(&self.pastas, id)?)
+    }
+
     /// Situação de um app instalado, como o dono vê: o estado e, quando há
     /// problema, as últimas linhas de log de quem falhou.
     pub async fn situacao(&self, id: &str, app: &AppInstalado) -> Situacao {
@@ -483,6 +496,10 @@ impl Gerenciador {
                 id: id.into(),
                 motivo: e.to_string(),
             })?;
+        segredos::apagar(&self.pastas, id).map_err(|e| ErroApp::DadosNaoApagados {
+            id: id.into(),
+            motivo: e.to_string(),
+        })?;
         tracing::info!("dados de {id} apagados a pedido do dono");
         Ok(())
     }
@@ -492,18 +509,24 @@ impl Gerenciador {
         let pasta_compose = self
             .pastas
             .criar_sem_links(&Path::new("compose").join(id))?;
-        let texto = yaml_serde::to_string(&manifesto.compose).map_err(|e| ErroApp::Docker {
+        // Os segredos entram só no compose instalado, que fica com modo 600.
+        let guardados = segredos::garantir(&self.pastas, id, &manifesto.metadados.segredos)?;
+        let compose = segredos::injetar(&manifesto.compose, &guardados);
+        let texto = yaml_serde::to_string(&compose).map_err(|e| ErroApp::Docker {
             etapa: "preparar o compose",
             detalhe: e.to_string(),
         })?;
-        std::fs::write(pasta_compose.join(ARQUIVO_COMPOSE), texto).map_err(ErroPasta::Io)?;
+        segredos::escrever_privado(&pasta_compose.join(ARQUIVO_COMPOSE), texto.as_bytes())?;
         std::fs::write(pasta_compose.join("vazio.env"), "").map_err(ErroPasta::Io)?;
 
         // Pasta de dados e cada subpasta montada, sem seguir links.
         let base = Path::new("apps").join(id);
         self.pastas.criar_sem_links(&base)?;
         for sub in manifesto.subpastas_de_dados() {
-            self.pastas.criar_sem_links(&base.join(sub))?;
+            let pasta = self.pastas.criar_sem_links(&base.join(sub))?;
+            if let Some(uid) = manifesto.metadados.dono_dos_dados {
+                self.pastas.dar_dono(&pasta, uid)?;
+            }
         }
 
         self.compose(id, "baixar as imagens", &["pull"]).await?;

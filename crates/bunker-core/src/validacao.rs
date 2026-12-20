@@ -152,6 +152,7 @@ pub fn validar(m: &Manifesto) -> Vec<Violacao> {
         v.push(Violacao::IdInvalido(meta.id.clone()));
     }
 
+    validar_dono_e_segredos(meta, &mut v);
     procurar_yaml_nao_suportado(&m.compose, "compose", &mut v);
 
     let Some(topo) = m.compose.as_mapping() else {
@@ -181,6 +182,16 @@ pub fn validar(m: &Manifesto) -> Vec<Violacao> {
 
     for (nome, servico) in servicos {
         let nome = texto_da_chave(nome);
+        for var in variaveis_do_servico(servico) {
+            if meta.segredos.contains(&var) {
+                v.push(Violacao::FormatoInvalido {
+                    onde: format!("serviço {nome}"),
+                    detalhe: format!(
+                        "{var} é um segredo: o Bunker gera o valor, não escreva no environment"
+                    ),
+                });
+            }
+        }
         let Some(servico) = servico.as_mapping() else {
             v.push(Violacao::FormatoInvalido {
                 onde: format!("serviço {nome}"),
@@ -387,4 +398,58 @@ fn resumo(valor: &Value) -> String {
         .unwrap_or_default()
         .trim()
         .to_string()
+}
+
+/// Maior uid aceito em `dono_dos_dados`; 0 (root) nunca.
+const MAIOR_UID: u32 = 65_534;
+
+fn validar_dono_e_segredos(meta: &crate::manifesto::Metadados, v: &mut Vec<Violacao>) {
+    if let Some(uid) = meta.dono_dos_dados {
+        if uid == 0 || uid > MAIOR_UID {
+            v.push(Violacao::FormatoInvalido {
+                onde: "bunker.toml: dono_dos_dados".into(),
+                detalhe: format!(
+                    "{uid} não é aceito: use um uid de 1 a {MAIOR_UID} (nunca 0, o root)"
+                ),
+            });
+        }
+    }
+    let mut vistos = std::collections::HashSet::new();
+    for nome in &meta.segredos {
+        if !nome_de_segredo_valido(nome) {
+            v.push(Violacao::FormatoInvalido {
+                onde: "bunker.toml: segredos".into(),
+                detalhe: format!(
+                    "\"{nome}\" inválido: use letras maiúsculas, números e _, começando por letra (até 64)"
+                ),
+            });
+        }
+        if !vistos.insert(nome.as_str()) {
+            v.push(Violacao::FormatoInvalido {
+                onde: "bunker.toml: segredos".into(),
+                detalhe: format!("\"{nome}\" aparece mais de uma vez"),
+            });
+        }
+    }
+}
+
+fn nome_de_segredo_valido(nome: &str) -> bool {
+    let mut letras = nome.chars();
+    matches!(letras.next(), Some('A'..='Z'))
+        && nome.len() <= 64
+        && letras.all(|c| matches!(c, 'A'..='Z' | '0'..='9' | '_'))
+}
+
+/// Nomes de variáveis que um serviço define em `environment`, no formato
+/// de mapa ou de lista (`NOME=valor`).
+pub fn variaveis_do_servico(servico: &Value) -> Vec<String> {
+    match servico.get("environment") {
+        Some(Value::Mapping(m)) => m.keys().map(texto_da_chave).collect(),
+        Some(Value::Sequence(l)) => l
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|item| item.split('=').next().unwrap_or("").to_string())
+            .collect(),
+        _ => Vec::new(),
+    }
 }

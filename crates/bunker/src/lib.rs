@@ -60,6 +60,18 @@ impl Cliente {
         self.instalar_permitindo(id, &[]).await
     }
 
+    /// Segredos gerados para o app (nome → valor).
+    pub async fn segredos(
+        &self,
+        id: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>, ErroCliente> {
+        self.pedir(
+            reqwest::Method::GET,
+            &format!("/apps/{}/segredos", caminho_seguro(id)),
+        )
+        .await
+    }
+
     /// Instala confirmando as permissões especiais listadas.
     pub async fn instalar_permitindo(
         &self,

@@ -115,3 +115,9 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 ## Atualização 2026-12-20 (T08)
 - `POST /apps/{id}/remover` mantém os dados; `?apagar_dados=true` (CLI `--apagar-dados`) apaga `<raiz>/apps/<id>`. Funciona também depois que o app já foi removido. Se a pasta (ou `apps/`) for link simbólico, recusa com 409 e não segue o link.
 - `POST /apps/{id}/instalar?permitir=rede-do-host` (CLI `--permitir rede-do-host`): toda permissão que o manifesto pede precisa ser confirmada, ou a instalação é recusada com 403 antes de qualquer comando, explicando o que a permissão faz e o comando exato para confirmar. Nome desconhecido não confirma nada.
+
+## Atualização 2026-12-20 (T09a, decisão 0010)
+- Manifesto: campos opcionais `dono_dos_dados` (uid de 1 a 65534) e `segredos` (nomes `A-Z0-9_`, sem repetir, fora do `environment`). Mudança de formato aprovada pelo dono.
+- Instalar cria as subpastas de dados com o dono pedido (precisa de `CAP_CHOWN` sem root), gera os segredos que faltam e grava o compose instalado com modo 600.
+- `GET /apps/{id}/segredos` e `bunker apps segredo <id>`.
+- Apagar os dados retoma a posse dos arquivos do contêiner antes de apagar e apaga os segredos.

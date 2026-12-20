@@ -13,6 +13,7 @@
 //! ele mesmo pode fazer.
 
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -88,7 +89,54 @@ impl Pastas {
         {
             return Err(ErroPasta::NaoEPasta(atual));
         }
+        self.retomar_posse(&atual)?;
         std::fs::remove_dir_all(&atual).map_err(ErroPasta::Io)
+    }
+
+    /// Muda o dono de uma pasta que o Bunker criou (sem seguir links) para
+    /// o uid com que o contêiner grava. Precisa de `CAP_CHOWN` quando o
+    /// `bunkerd` não roda como root.
+    pub fn dar_dono(&self, pasta: &Path, uid: u32) -> Result<(), ErroPasta> {
+        let atual = std::fs::symlink_metadata(pasta)?;
+        if atual.file_type().is_symlink() {
+            return Err(ErroPasta::Link(pasta.to_path_buf()));
+        }
+        if atual.uid() == uid {
+            return Ok(());
+        }
+        std::os::unix::fs::lchown(pasta, Some(uid), Some(uid)).map_err(|e| {
+            if e.kind() == io::ErrorKind::PermissionDenied {
+                ErroPasta::SemPermissaoDeDono {
+                    pasta: pasta.to_path_buf(),
+                    uid,
+                }
+            } else {
+                ErroPasta::Io(e)
+            }
+        })
+    }
+
+    /// Antes de apagar, devolve ao dono da raiz tudo o que o contêiner
+    /// gravou com outro dono: sem isso, o `bunkerd` (usuário comum) não
+    /// consegue apagar os arquivos. Não segue links; de cima para baixo,
+    /// para poder abrir cada pasta depois de retomá-la.
+    fn retomar_posse(&self, pasta: &Path) -> Result<(), ErroPasta> {
+        let raiz = std::fs::symlink_metadata(&self.raiz)?;
+        let (uid, gid) = (raiz.uid(), raiz.gid());
+        let mut pendentes = vec![pasta.to_path_buf()];
+        while let Some(atual) = pendentes.pop() {
+            let m = std::fs::symlink_metadata(&atual)?;
+            if m.uid() != uid {
+                // Sem CAP_CHOWN isto falha; o erro real aparece ao apagar.
+                let _ = std::os::unix::fs::lchown(&atual, Some(uid), Some(gid));
+            }
+            if m.is_dir() {
+                for entrada in std::fs::read_dir(&atual)? {
+                    pendentes.push(entrada?.path());
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -110,6 +158,10 @@ pub enum ErroPasta {
     Link(PathBuf),
     #[error("{0} existe e não é uma pasta")]
     NaoEPasta(PathBuf),
+    #[error(
+        "o bunkerd não pôde passar {pasta} para o usuário {uid} do contêiner: falta a permissão CAP_CHOWN no serviço"
+    )]
+    SemPermissaoDeDono { pasta: PathBuf, uid: u32 },
     #[error("caminho inválido: {0}")]
     CaminhoInvalido(PathBuf),
     #[error("erro de disco: {0}")]
@@ -195,5 +247,23 @@ mod testes {
         p.apagar(Path::new("apps/x")).unwrap();
         assert!(!raiz.path().join("apps/x").exists());
         assert!(fora.path().join("importante.txt").is_file());
+    }
+
+    #[test]
+    fn dar_dono_nao_segue_link() {
+        let (raiz, fora, p) = raiz_com_vitima();
+        symlink(fora.path(), raiz.path().join("dados")).unwrap();
+        let r = p.dar_dono(&raiz.path().join("dados"), 4242);
+        assert!(matches!(r, Err(ErroPasta::Link(_))), "{r:?}");
+        let dono = std::fs::metadata(fora.path()).unwrap().uid();
+        assert_ne!(dono, 4242);
+    }
+
+    #[test]
+    fn dar_dono_ao_dono_atual_nao_faz_nada() {
+        let (raiz, _fora, p) = raiz_com_vitima();
+        let pasta = p.criar_sem_links(Path::new("apps/x/dados")).unwrap();
+        let eu = std::fs::metadata(raiz.path()).unwrap().uid();
+        p.dar_dono(&pasta, eu).unwrap();
     }
 }

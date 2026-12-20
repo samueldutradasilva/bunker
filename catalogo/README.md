@@ -6,7 +6,9 @@ Uma pasta por app, com o mesmo nome do `id`. Cada pasta tem:
   - `id`: letras minúsculas, números e hífen, até 40
   - `nome`, `descricao`, `versao`
   - `porta_web`: porta em 127.0.0.1 onde a interface web do app atende
-  - `permissoes` (opcional): `["rede-do-host"]`
+  - `permissoes` (opcional): `["rede-do-host"]`; o dono confirma na instalação (`--permitir`)
+  - `dono_dos_dados` (opcional): uid com que o contêiner grava; o Bunker cria as subpastas de dados com esse dono (1 a 65534, nunca 0)
+  - `segredos` (opcional): nomes de variáveis (`["CHAVE_API"]`) que o Bunker gera na instalação e entrega a todos os serviços; não podem aparecer no `environment` do compose
 - `docker-compose.yml`: como subir os contêineres
 
 O Bunker recusa manifestos que pedem poder sobre o servidor. Resumo das

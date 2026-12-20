@@ -294,3 +294,97 @@ fn mensagens_sao_em_portugues() {
         "serviço web: a chave \"privileged\" não é permitida"
     );
 }
+
+fn meta_com(extra: &str) -> String {
+    format!("{META}{extra}\n")
+}
+
+fn recusado_em(meta: &str, compose: &str, onde: &str, trecho: &str) {
+    let v = violacoes(meta, compose);
+    assert!(
+        v.iter().any(
+            |x| matches!(x, Violacao::FormatoInvalido { onde: o, detalhe }
+            if o.contains(onde) && detalhe.contains(trecho))
+        ),
+        "esperava recusa em {onde} com \"{trecho}\": {v:?}"
+    );
+}
+
+#[test]
+fn controle_dono_e_segredos_validos_sao_aceitos() {
+    let m = meta_com("dono_dos_dados = 999\nsegredos = [\"CHAVE_API\", \"TOKEN2\"]");
+    let c = compose_com("    environment:\n      OUTRA: valor\n");
+    assert_eq!(violacoes(&m, &c), vec![]);
+}
+
+#[test]
+fn dono_dos_dados_root_ou_fora_da_faixa_e_recusado() {
+    for uid in ["0", "65535", "4294967295"] {
+        recusado_em(
+            &meta_com(&format!("dono_dos_dados = {uid}")),
+            &compose_com(""),
+            "dono_dos_dados",
+            "não é aceito",
+        );
+    }
+}
+
+#[test]
+fn nomes_de_segredo_invalidos_sao_recusados() {
+    for nome in [
+        "minusculo",
+        "1COMECA_COM_NUMERO",
+        "TEM-HIFEN",
+        "TEM ESPACO",
+        "",
+        "A$B",
+        "COMPOSE_PROJECT_NAME=x",
+    ] {
+        recusado_em(
+            &meta_com(&format!("segredos = [\"{nome}\"]")),
+            &compose_com(""),
+            "segredos",
+            "inválido",
+        );
+    }
+    let longo = "A".repeat(65);
+    recusado_em(
+        &meta_com(&format!("segredos = [\"{longo}\"]")),
+        &compose_com(""),
+        "segredos",
+        "inválido",
+    );
+}
+
+#[test]
+fn segredo_repetido_e_recusado() {
+    recusado_em(
+        &meta_com("segredos = [\"CHAVE\", \"CHAVE\"]"),
+        &compose_com(""),
+        "segredos",
+        "mais de uma vez",
+    );
+}
+
+#[test]
+fn segredo_escrito_no_environment_e_recusado_nas_duas_formas() {
+    let m = meta_com("segredos = [\"CHAVE\"]");
+    recusado_em(
+        &m,
+        &compose_com("    environment:\n      CHAVE: fixa\n"),
+        "serviço web",
+        "é um segredo",
+    );
+    recusado_em(
+        &m,
+        &compose_com("    environment:\n      - CHAVE=fixa\n"),
+        "serviço web",
+        "é um segredo",
+    );
+    recusado_em(
+        &m,
+        &compose_com("    environment:\n      - CHAVE\n"),
+        "serviço web",
+        "é um segredo",
+    );
+}

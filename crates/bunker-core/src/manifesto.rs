@@ -64,6 +64,16 @@ pub struct Metadados {
     pub porta_web: u16,
     #[serde(default)]
     pub permissoes: Vec<Permissao>,
+    /// Número do usuário (uid) com que o contêiner grava nas pastas de
+    /// dados. O Bunker cria essas pastas já com esse dono. Sem o campo, as
+    /// pastas ficam com o dono do `bunkerd`.
+    #[serde(default)]
+    pub dono_dos_dados: Option<u32>,
+    /// Variáveis de ambiente secretas (senhas, chaves) que o Bunker gera na
+    /// instalação e entrega a todos os serviços do app. Nunca ficam no
+    /// catálogo.
+    #[serde(default)]
+    pub segredos: Vec<String>,
 }
 
 /// Um manifesto lido do disco, ainda não validado.

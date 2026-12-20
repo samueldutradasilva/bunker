@@ -3,3 +3,9 @@ nome = "Escuta"
 descricao = "Transcrição de áudio auto-hospedada com os modelos Whisper. Nenhum áudio sai do servidor."
 versao = "0.1.0"
 porta_web = 18080
+# A imagem grava como o usuário "escuta" (useradd --system: uid 999).
+# Conferido na VM no aceite da T09.
+dono_dos_dados = 999
+# Chave que os sistemas usam para chamar a API do Escuta. O Bunker gera;
+# veja com: bunker apps segredo escuta
+segredos = ["ESCUTA_CHAVE_API"]
