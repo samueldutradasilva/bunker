@@ -32,3 +32,6 @@ Na T07, um teste chamou `falhar_quando` duas vezes achando que eram dois gatilho
 
 ## Mutação que não compila não conta (2026-12-20)
 Ao quebrar o código de propósito para ver o teste falhar, uma mutação com chave desbalanceada dá "0 testes vermelhos" porque nada compilou. Conferir que a mutação compila antes de concluir que o teste não morde.
+
+## Aprovação do Tailscale às vezes passa de 10 s (2026-12-20)
+Na T07, o `tailscale_real` falhou uma vez porque o `service-host` não apareceu nas 5 tentativas de 2 s, e passou ao rodar de novo. Além do teste instável, há efeito para o dono: o aviso "aguardando o Tailscale" fica gravado no estado mesmo depois de a aprovação chegar. A tratar na T09: rever o aviso a cada `bunker apps` (ler o `service-host` de novo) em vez de só na instalação.
