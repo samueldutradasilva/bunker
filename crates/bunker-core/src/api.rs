@@ -38,3 +38,16 @@ impl From<&Manifesto> for AppDoCatalogo {
         }
     }
 }
+
+/// Um app instalado (`GET /apps`, `POST /apps/{id}/instalar`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppInstalado {
+    pub id: String,
+    pub versao: String,
+}
+
+/// Corpo de toda resposta de erro da API.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Erro {
+    pub erro: String,
+}

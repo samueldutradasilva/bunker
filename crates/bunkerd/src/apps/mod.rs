@@ -1,0 +1,8 @@
+//! Gerência de apps: instalar e remover com o `docker compose`.
+
+pub mod estado;
+pub mod executor;
+pub mod gerenciador;
+pub mod pastas;
+
+pub use gerenciador::{ErroApp, Gerenciador};

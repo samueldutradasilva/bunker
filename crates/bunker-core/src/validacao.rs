@@ -311,18 +311,22 @@ fn validar_volumes(servico: &str, volumes: &Value, v: &mut Vec<Violacao>) {
     }
 }
 
-/// Aceita só `./algo`, sem `..`, sem variáveis (`$`) e sem `~`.
+/// Aceita só uma subpasta `./algo`, sem `..`, sem variáveis (`$`) e sem
+/// `~`. A pasta inteira (`.`) é recusada: o app poderia escrever ali um
+/// `.env`, que o `docker compose` lê e que mudaria a próxima execução.
 fn origem_dentro_da_pasta(origem: &str) -> bool {
-    let Some(resto) = origem
-        .strip_prefix("./")
-        .or(if origem == "." { Some("") } else { None })
-    else {
+    let Some(resto) = origem.strip_prefix("./") else {
         return false;
     };
-    !origem.contains('$')
+    let partes: Vec<&str> = resto
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    !partes.is_empty()
+        && !origem.contains('$')
         && !origem.contains('~')
         && !origem.contains('\\')
-        && resto.split('/').all(|parte| parte != "..")
+        && partes.iter().all(|parte| *parte != "..")
 }
 
 /// Devolve a porta do servidor se ela estiver publicada só em 127.0.0.1.

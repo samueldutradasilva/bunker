@@ -1,11 +1,18 @@
 //! Cliente da API local do `bunkerd`, usado pela CLI.
 
-use bunker_core::api::{AppDoCatalogo, Versao};
+use bunker_core::api::{self, AppDoCatalogo, Versao};
 use bunker_core::endereco::EnderecoLocal;
 use serde::de::DeserializeOwned;
+use std::time::Duration;
 
 /// Versão da CLI.
 pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
+
+/// Quanto esperar para conectar. O daemon está na mesma máquina: se não
+/// responde em 5 s, não está rodando.
+const TEMPO_PARA_CONECTAR: Duration = Duration::from_secs(5);
+/// Limite total de uma operação. Instalar baixa imagens de vários GB.
+const TEMPO_MAXIMO: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ErroCliente {
@@ -14,6 +21,9 @@ pub enum ErroCliente {
         endereco: EnderecoLocal,
         causa: reqwest::Error,
     },
+    /// O daemon recusou o pedido e explicou o motivo.
+    #[error("{0}")]
+    Recusado(String),
     #[error("o bunkerd respondeu algo inesperado: {0}")]
     RespostaInesperada(reqwest::Error),
 }
@@ -25,38 +35,93 @@ pub struct Cliente {
 
 impl Cliente {
     pub fn new(endereco: EnderecoLocal) -> Self {
-        Self {
-            endereco,
-            http: reqwest::Client::new(),
-        }
+        let http = reqwest::Client::builder()
+            .connect_timeout(TEMPO_PARA_CONECTAR)
+            .timeout(TEMPO_MAXIMO)
+            .build()
+            .expect("configuração fixa do cliente HTTP");
+        Self { endereco, http }
     }
 
     pub async fn versao(&self) -> Result<Versao, ErroCliente> {
-        self.get("/versao").await
+        self.pedir(reqwest::Method::GET, "/versao").await
     }
 
     pub async fn catalogo(&self) -> Result<Vec<AppDoCatalogo>, ErroCliente> {
-        self.get("/catalogo").await
+        self.pedir(reqwest::Method::GET, "/catalogo").await
     }
 
-    async fn get<T: DeserializeOwned>(&self, caminho: &str) -> Result<T, ErroCliente> {
-        let url = format!("http://{}{caminho}", self.endereco);
-        let resposta =
-            self.http
-                .get(url)
-                .send()
-                .await
-                .map_err(|causa| ErroCliente::SemConexao {
-                    endereco: self.endereco,
-                    causa,
-                })?;
-        resposta
-            .error_for_status()
-            .map_err(ErroCliente::RespostaInesperada)?
+    pub async fn instalados(&self) -> Result<Vec<api::AppInstalado>, ErroCliente> {
+        self.pedir(reqwest::Method::GET, "/apps").await
+    }
+
+    pub async fn instalar(&self, id: &str) -> Result<api::AppInstalado, ErroCliente> {
+        self.pedir(
+            reqwest::Method::POST,
+            &format!("/apps/{}/instalar", caminho_seguro(id)),
+        )
+        .await
+    }
+
+    pub async fn remover(&self, id: &str) -> Result<(), ErroCliente> {
+        self.enviar(
+            reqwest::Method::POST,
+            &format!("/apps/{}/remover", caminho_seguro(id)),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn pedir<T: DeserializeOwned>(
+        &self,
+        metodo: reqwest::Method,
+        caminho: &str,
+    ) -> Result<T, ErroCliente> {
+        self.enviar(metodo, caminho)
+            .await?
             .json()
             .await
             .map_err(ErroCliente::RespostaInesperada)
     }
+
+    async fn enviar(
+        &self,
+        metodo: reqwest::Method,
+        caminho: &str,
+    ) -> Result<reqwest::Response, ErroCliente> {
+        let url = format!("http://{}{caminho}", self.endereco);
+        let resposta = self
+            .http
+            .request(metodo, url)
+            .send()
+            .await
+            .map_err(|causa| ErroCliente::SemConexao {
+                endereco: self.endereco,
+                causa,
+            })?;
+        if resposta.status().is_success() {
+            return Ok(resposta);
+        }
+        // O daemon manda {"erro": "..."}; se vier outra coisa, mostra o status.
+        let status = resposta.status();
+        match resposta.json::<api::Erro>().await {
+            Ok(corpo) => Err(ErroCliente::Recusado(corpo.erro)),
+            Err(_) => Err(ErroCliente::Recusado(format!(
+                "o bunkerd respondeu {status}"
+            ))),
+        }
+    }
+}
+
+/// O id vai no caminho da URL: troca qualquer caractere fora de
+/// `[a-z0-9-]` pelo código `%XX`, para que `/` ou `?` não mudem a rota.
+fn caminho_seguro(id: &str) -> String {
+    id.bytes()
+        .map(|b| match b {
+            b'a'..=b'z' | b'0'..=b'9' | b'-' => (b as char).to_string(),
+            outro => format!("%{outro:02X}"),
+        })
+        .collect()
 }
 
 /// Texto do comando `bunker apps catalogo`. Separado da impressão para
@@ -79,4 +144,25 @@ pub fn formatar_catalogo(apps: &[AppDoCatalogo]) -> String {
         }
     }
     saida
+}
+
+/// Texto do comando `bunker apps`.
+pub fn formatar_instalados(apps: &[api::AppInstalado]) -> String {
+    if apps.is_empty() {
+        return "Nenhum app instalado. Veja o catálogo com: bunker apps catalogo\n".into();
+    }
+    apps.iter()
+        .map(|a| format!("{} {}\n", a.id, a.versao))
+        .collect()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::caminho_seguro;
+
+    #[test]
+    fn id_estranho_nao_muda_a_rota() {
+        assert_eq!(caminho_seguro("escuta"), "escuta");
+        assert_eq!(caminho_seguro("../x?a"), "%2E%2E%2Fx%3Fa");
+    }
 }

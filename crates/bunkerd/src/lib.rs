@@ -4,10 +4,15 @@
 //! aqui, para que os testes consigam montar o mesmo servidor sem abrir
 //! portas de verdade.
 
-use axum::extract::State;
-use axum::{Json, Router, routing::get};
-use bunker_core::api::{AppDoCatalogo, Saude, Versao};
-use bunker_core::catalogo::Catalogo;
+pub mod apps;
+
+use apps::{ErroApp, Gerenciador};
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use bunker_core::api::{self, AppDoCatalogo, Saude, Versao};
 use bunker_core::endereco::EnderecoLocal;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -16,10 +21,10 @@ use tokio::net::TcpListener;
 pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
 
 /// O que as rotas compartilham. `Arc` permite que várias requisições ao
-/// mesmo tempo leiam o mesmo catálogo sem copiá-lo.
+/// mesmo tempo usem o mesmo gerenciador sem copiá-lo.
 #[derive(Clone)]
 pub struct Estado {
-    pub catalogo: Arc<Catalogo>,
+    pub gerenciador: Arc<Gerenciador>,
 }
 
 /// Monta as rotas da API. Um `Router` do axum é uma tabela
@@ -29,6 +34,9 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/saude", get(saude))
         .route("/versao", get(versao))
         .route("/catalogo", get(catalogo))
+        .route("/apps", get(instalados))
+        .route("/apps/{id}/instalar", post(instalar))
+        .route("/apps/{id}/remover", post(remover))
         .with_state(estado)
 }
 
@@ -45,7 +53,82 @@ async fn versao() -> Json<Versao> {
 }
 
 async fn catalogo(State(estado): State<Estado>) -> Json<Vec<AppDoCatalogo>> {
-    Json(estado.catalogo.apps().map(AppDoCatalogo::from).collect())
+    Json(
+        estado
+            .gerenciador
+            .catalogo()
+            .apps()
+            .map(AppDoCatalogo::from)
+            .collect(),
+    )
+}
+
+async fn instalados(State(estado): State<Estado>) -> Result<Json<Vec<api::AppInstalado>>, ErroApi> {
+    let arquivo = estado.gerenciador.instalados().await?;
+    Ok(Json(
+        arquivo
+            .apps
+            .into_iter()
+            .map(|(id, app)| api::AppInstalado {
+                id,
+                versao: app.versao,
+            })
+            .collect(),
+    ))
+}
+
+async fn instalar(
+    State(estado): State<Estado>,
+    Path(id): Path<String>,
+) -> Result<Json<api::AppInstalado>, ErroApi> {
+    let app = estado.gerenciador.instalar(&id).await?;
+    tracing::info!("app {id} {} instalado", app.versao);
+    Ok(Json(api::AppInstalado {
+        id,
+        versao: app.versao,
+    }))
+}
+
+async fn remover(
+    State(estado): State<Estado>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErroApi> {
+    estado.gerenciador.remover(&id).await?;
+    tracing::info!("app {id} removido");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Converte os erros de app em respostas HTTP com corpo `{"erro": ...}`.
+pub struct ErroApi(ErroApp);
+
+impl From<ErroApp> for ErroApi {
+    fn from(e: ErroApp) -> Self {
+        Self(e)
+    }
+}
+
+impl IntoResponse for ErroApi {
+    fn into_response(self) -> Response {
+        let status = match &self.0 {
+            ErroApp::ForaDoCatalogo(_) => StatusCode::NOT_FOUND,
+            ErroApp::Ocupado(_)
+            | ErroApp::JaInstalado(_)
+            | ErroApp::NaoInstalado(_)
+            | ErroApp::Pasta(_) => StatusCode::CONFLICT,
+            ErroApp::Docker { .. } | ErroApp::SemDocker(_) => StatusCode::BAD_GATEWAY,
+            ErroApp::Estado(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        if status.is_server_error() {
+            tracing::error!("{}", self.0);
+        }
+        (
+            status,
+            Json(api::Erro {
+                erro: self.0.to_string(),
+            }),
+        )
+            .into_response()
+    }
 }
 
 /// Abre a porta. Recebe um `EnderecoLocal`, então só consegue escutar

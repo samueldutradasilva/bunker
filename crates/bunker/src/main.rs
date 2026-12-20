@@ -19,15 +19,21 @@ struct Opcoes {
 enum Comando {
     /// Mostra a versão da CLI e do bunkerd.
     Versao,
-    /// Apps: catálogo e (em breve) instalados.
-    #[command(subcommand)]
-    Apps(ComandoApps),
+    /// Apps: lista os instalados, ou use um subcomando.
+    Apps {
+        #[command(subcommand)]
+        comando: Option<ComandoApps>,
+    },
 }
 
 #[derive(Subcommand)]
 enum ComandoApps {
     /// Lista os apps que o Bunker sabe instalar.
     Catalogo,
+    /// Instala um app do catálogo.
+    Instalar { id: String },
+    /// Para e remove um app. Os dados dele continuam no disco.
+    Remover { id: String },
 }
 
 #[tokio::main]
@@ -39,10 +45,31 @@ async fn main() -> ExitCode {
             println!("bunker  {VERSAO}");
             println!("bunkerd {}", v.bunkerd);
         }),
-        Comando::Apps(ComandoApps::Catalogo) => cliente
+        Comando::Apps { comando: None } => cliente
+            .instalados()
+            .await
+            .map(|apps| print!("{}", bunker::formatar_instalados(&apps))),
+        Comando::Apps {
+            comando: Some(ComandoApps::Catalogo),
+        } => cliente
             .catalogo()
             .await
             .map(|apps| print!("{}", bunker::formatar_catalogo(&apps))),
+        Comando::Apps {
+            comando: Some(ComandoApps::Instalar { id }),
+        } => {
+            println!("Instalando {id}. Baixar as imagens pode levar alguns minutos...");
+            cliente
+                .instalar(&id)
+                .await
+                .map(|app| println!("{} {} instalado.", app.id, app.versao))
+        }
+        Comando::Apps {
+            comando: Some(ComandoApps::Remover { id }),
+        } => cliente
+            .remover(&id)
+            .await
+            .map(|()| println!("{id} removido. Os dados continuam na pasta do app.")),
     };
     match resultado {
         Ok(()) => ExitCode::SUCCESS,
