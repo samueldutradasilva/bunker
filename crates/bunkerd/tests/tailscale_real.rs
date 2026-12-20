@@ -38,6 +38,16 @@ async fn publica_e_retira_o_endereco_https_do_app() {
         "serve status:\n{}",
         rodar("tailscale", &["serve", "status", "--json"]).await
     );
+    // Espera o anúncio chegar ao servidor de controle e mostra o que ele
+    // devolve sobre os Services desta máquina (aprovação e IP).
+    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+    let status = rodar("tailscale", &["status", "--json"]).await;
+    let json: serde_json::Value = serde_json::from_str(&status).unwrap_or_default();
+    println!("service-host: {}", json["Self"]["CapMap"]["service-host"]);
+    println!(
+        "resolve: {}",
+        rodar("getent", &["hosts", "whoami.tail73b6ba.ts.net"]).await
+    );
     let https = rodar(
         "curl",
         &[
