@@ -37,6 +37,9 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/apps", get(instalados))
         .route("/apps/{id}/instalar", post(instalar))
         .route("/apps/{id}/remover", post(remover))
+        .route("/apps/{id}/iniciar", post(iniciar))
+        .route("/apps/{id}/parar", post(parar))
+        .route("/apps/{id}/reiniciar", post(reiniciar))
         .with_state(estado)
 }
 
@@ -65,18 +68,27 @@ async fn catalogo(State(estado): State<Estado>) -> Json<Vec<AppDoCatalogo>> {
 
 async fn instalados(State(estado): State<Estado>) -> Result<Json<Vec<api::AppInstalado>>, ErroApi> {
     let arquivo = estado.gerenciador.instalados().await?;
-    Ok(Json(
-        arquivo
-            .apps
-            .into_iter()
-            .map(|(id, app)| api::AppInstalado {
-                id,
-                versao: app.versao,
-                endereco: app.endereco,
-                aviso: app.aviso,
-            })
-            .collect(),
-    ))
+    let mut lista = Vec::new();
+    for (id, app) in arquivo.apps {
+        lista.push(para_api(&estado.gerenciador, id, app).await);
+    }
+    Ok(Json(lista))
+}
+
+async fn para_api(
+    g: &Gerenciador,
+    id: String,
+    app: apps::estado::AppInstalado,
+) -> api::AppInstalado {
+    let situacao = g.situacao(&id, &app).await;
+    api::AppInstalado {
+        id,
+        versao: app.versao,
+        endereco: app.endereco,
+        aviso: app.aviso,
+        estado: situacao.estado.into(),
+        motivo: situacao.motivo,
+    }
 }
 
 async fn instalar(
@@ -85,12 +97,34 @@ async fn instalar(
 ) -> Result<Json<api::AppInstalado>, ErroApi> {
     let app = estado.gerenciador.instalar(&id).await?;
     tracing::info!("app {id} {} instalado", app.versao);
-    Ok(Json(api::AppInstalado {
-        id,
-        versao: app.versao,
-        endereco: app.endereco,
-        aviso: app.aviso,
-    }))
+    Ok(Json(para_api(&estado.gerenciador, id, app).await))
+}
+
+async fn iniciar(
+    State(estado): State<Estado>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErroApi> {
+    estado.gerenciador.iniciar(&id).await?;
+    tracing::info!("app {id} iniciado");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn parar(
+    State(estado): State<Estado>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErroApi> {
+    estado.gerenciador.parar(&id).await?;
+    tracing::info!("app {id} parado");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn reiniciar(
+    State(estado): State<Estado>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErroApi> {
+    estado.gerenciador.reiniciar(&id).await?;
+    tracing::info!("app {id} reiniciado");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn remover(

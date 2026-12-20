@@ -34,6 +34,12 @@ enum ComandoApps {
     Instalar { id: String },
     /// Para e remove um app. Os dados dele continuam no disco.
     Remover { id: String },
+    /// Liga um app instalado que estava parado.
+    Iniciar { id: String },
+    /// Para um app sem removê-lo.
+    Parar { id: String },
+    /// Reinicia os contêineres de um app.
+    Reiniciar { id: String },
 }
 
 #[tokio::main]
@@ -68,6 +74,24 @@ async fn main() -> ExitCode {
                 }
             })
         }
+        Comando::Apps {
+            comando: Some(ComandoApps::Iniciar { id }),
+        } => cliente
+            .acao(&id, "iniciar")
+            .await
+            .map(|()| println!("{id} iniciado.")),
+        Comando::Apps {
+            comando: Some(ComandoApps::Parar { id }),
+        } => cliente
+            .acao(&id, "parar")
+            .await
+            .map(|()| println!("{id} parado.")),
+        Comando::Apps {
+            comando: Some(ComandoApps::Reiniciar { id }),
+        } => cliente
+            .acao(&id, "reiniciar")
+            .await
+            .map(|()| println!("{id} reiniciado.")),
         Comando::Apps {
             comando: Some(ComandoApps::Remover { id }),
         } => cliente

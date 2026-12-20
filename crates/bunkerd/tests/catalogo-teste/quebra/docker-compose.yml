@@ -1,0 +1,7 @@
+services:
+  app:
+    image: busybox:1.37.0
+    restart: unless-stopped
+    command: ["sh", "-c", "echo 'quebra: arquivo de configuração ausente'; exit 1"]
+    ports:
+      - "127.0.0.1:18997:80"

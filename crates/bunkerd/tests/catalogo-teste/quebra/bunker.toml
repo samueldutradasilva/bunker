@@ -1,0 +1,5 @@
+id = "quebra"
+nome = "quebra"
+descricao = "Cai logo depois de subir, de propósito, para testar o estado com problema."
+versao = "1.37.0"
+porta_web = 18997

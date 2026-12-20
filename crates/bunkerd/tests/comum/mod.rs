@@ -16,6 +16,7 @@ use tower::ServiceExt;
 pub struct Bancada {
     pub estado: bunkerd::Estado,
     pub executor: Arc<ExecutorFalso>,
+    pub docker: Arc<bunkerd::apps::docker::LeitorFalso>,
     pub dados: tempfile::TempDir,
 }
 
@@ -26,14 +27,17 @@ pub fn catalogo_do_repositorio() -> Arc<Catalogo> {
 
 pub fn bancada() -> Bancada {
     let executor = Arc::new(ExecutorFalso::default());
+    let docker = Arc::new(bunkerd::apps::docker::LeitorFalso::default());
     let dados = tempfile::tempdir().unwrap();
     let gerenciador = Gerenciador::new(catalogo_do_repositorio(), dados.path(), executor.clone())
-        .sem_espera_do_tailscale();
+        .sem_espera_do_tailscale()
+        .com_leitor(docker.clone());
     Bancada {
         estado: bunkerd::Estado {
             gerenciador: Arc::new(gerenciador),
         },
         executor,
+        docker,
         dados,
     }
 }
