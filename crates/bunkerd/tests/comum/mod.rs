@@ -26,10 +26,24 @@ pub fn catalogo_do_repositorio() -> Arc<Catalogo> {
 }
 
 pub fn bancada() -> Bancada {
+    bancada_com(catalogo_do_repositorio())
+}
+
+/// Bancada com o catálogo de teste (`tests/catalogo-teste`), que tem apps
+/// mínimos para casos que o catálogo real não cobre sozinho.
+#[allow(dead_code)]
+pub fn bancada_de_teste() -> Bancada {
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/catalogo-teste");
+    let (catalogo, recusados) = Catalogo::carregar(&raiz).unwrap();
+    assert!(recusados.is_empty(), "{recusados:?}");
+    bancada_com(Arc::new(catalogo))
+}
+
+fn bancada_com(catalogo: Arc<Catalogo>) -> Bancada {
     let executor = Arc::new(ExecutorFalso::default());
     let docker = Arc::new(bunkerd::apps::docker::LeitorFalso::default());
     let dados = tempfile::tempdir().unwrap();
-    let gerenciador = Gerenciador::new(catalogo_do_repositorio(), dados.path(), executor.clone())
+    let gerenciador = Gerenciador::new(catalogo, dados.path(), executor.clone())
         .sem_espera_do_tailscale()
         .com_leitor(docker.clone());
     Bancada {

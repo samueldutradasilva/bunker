@@ -41,12 +41,13 @@ async fn remover_sem_pedir_mantem_os_dados() {
 async fn apagar_dados_apaga_so_a_pasta_do_app() {
     let b = comum::bancada();
     b.post("/apps/vaultwarden/instalar").await;
-    b.post("/apps/escuta/instalar").await;
+    b.post("/apps/home-assistant/instalar?permitir=rede-do-host")
+        .await;
     let (status, _) = b.post("/apps/vaultwarden/remover?apagar_dados=true").await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(!b.dados.path().join("apps/vaultwarden").exists());
     assert!(
-        b.dados.path().join("apps/escuta/modelos").is_dir(),
+        b.dados.path().join("apps/home-assistant/config").is_dir(),
         "o outro app fica"
     );
     assert!(b.dados.path().join("estado.json").is_file());

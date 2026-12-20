@@ -1,0 +1,8 @@
+services:
+  app:
+    image: busybox:1.37.0
+    command: ["sh", "-c", "exec httpd -f -p 8080 -h /dados"]
+    ports:
+      - "127.0.0.1:18996:8080"
+    volumes:
+      - ./dados:/dados

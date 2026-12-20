@@ -284,3 +284,30 @@ async fn atualiza_e_volta_quando_a_versao_nova_falha() {
     g.remover("whoami").await.unwrap();
     assert!(conteineres_do_projeto("bunker-whoami").await.is_empty());
 }
+
+#[tokio::test]
+#[ignore = "precisa de Docker; roda na VM de testes"]
+async fn segredo_chega_ao_conteiner_de_verdade() {
+    let dados = tempfile::tempdir().unwrap();
+    let g = gerenciador(dados.path());
+    g.instalar("segredo").await.unwrap();
+    let esperado = g.segredos("segredo").await.unwrap()["CHAVE_DE_TESTE"].clone();
+    let nome = conteineres_do_projeto("bunker-segredo").await.remove(0);
+    let saida = ExecutorReal
+        .executar(Comando {
+            programa: "docker".into(),
+            args: vec![
+                "exec".into(),
+                nome,
+                "printenv".into(),
+                "CHAVE_DE_TESTE".into(),
+            ],
+        })
+        .await
+        .unwrap();
+    assert!(saida.sucesso, "{}", saida.stderr);
+    assert_eq!(saida.stdout.trim(), esperado);
+    g.remover_e_apagar_dados("segredo").await.unwrap();
+    assert!(conteineres_do_projeto("bunker-segredo").await.is_empty());
+    assert!(!dados.path().join("segredos/segredo.json").exists());
+}

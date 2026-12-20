@@ -15,17 +15,29 @@ fn compose_instalado(b: &comum::Bancada, id: &str) -> String {
     .unwrap()
 }
 
+#[test]
+fn catalogo_real_declara_a_chave_do_escuta_sem_valor() {
+    let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo/escuta");
+    let meta = fs::read_to_string(raiz.join("bunker.toml")).unwrap();
+    assert!(meta.contains("segredos = [\"ESCUTA_CHAVE_API\"]"), "{meta}");
+    let compose = fs::read_to_string(raiz.join("docker-compose.yml")).unwrap();
+    assert!(
+        !compose.contains("ESCUTA_CHAVE_API"),
+        "a senha nunca vai para o catálogo"
+    );
+}
+
 #[tokio::test]
-async fn escuta_ganha_chave_da_api_no_compose_privado() {
-    let b = comum::bancada();
-    let (status, _) = b.post("/apps/escuta/instalar").await;
+async fn segredo_entra_no_compose_privado_e_aparece_para_o_dono() {
+    let b = comum::bancada_de_teste();
+    let (status, corpo) = b.post("/apps/segredo/instalar").await;
+    assert_eq!(status, StatusCode::OK, "{corpo}");
+    let (status, segredos) = b.get("/apps/segredo/segredos").await;
     assert_eq!(status, StatusCode::OK);
-    let (status, segredos) = b.get("/apps/escuta/segredos").await;
-    assert_eq!(status, StatusCode::OK);
-    let chave = segredos["ESCUTA_CHAVE_API"].as_str().unwrap().to_string();
+    let chave = segredos["CHAVE_DE_TESTE"].as_str().unwrap().to_string();
     assert_eq!(chave.len(), 64);
-    assert!(compose_instalado(&b, "escuta").contains(&chave));
-    let modo = fs::metadata(b.dados.path().join("compose/escuta/docker-compose.yml"))
+    assert!(compose_instalado(&b, "segredo").contains(&chave));
+    let modo = fs::metadata(b.dados.path().join("compose/segredo/docker-compose.yml"))
         .unwrap()
         .permissions()
         .mode()
@@ -34,35 +46,26 @@ async fn escuta_ganha_chave_da_api_no_compose_privado() {
         modo, 0o600,
         "o compose com a senha não pode ser lido por outros"
     );
-    let catalogo = fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../catalogo/escuta/docker-compose.yml"),
-    )
-    .unwrap();
-    assert!(
-        !catalogo.contains("ESCUTA_CHAVE_API"),
-        "a senha nunca vai para o catálogo"
-    );
 }
 
 #[tokio::test]
 async fn chave_sobrevive_a_remover_sem_apagar_e_some_ao_apagar_dados() {
-    let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
-    let (_, antes) = b.get("/apps/escuta/segredos").await;
-    b.post("/apps/escuta/remover").await;
-    b.post("/apps/escuta/instalar").await;
-    let (_, depois) = b.get("/apps/escuta/segredos").await;
+    let b = comum::bancada_de_teste();
+    b.post("/apps/segredo/instalar").await;
+    let (_, antes) = b.get("/apps/segredo/segredos").await;
+    b.post("/apps/segredo/remover").await;
+    b.post("/apps/segredo/instalar").await;
+    let (_, depois) = b.get("/apps/segredo/segredos").await;
     assert_eq!(
         antes, depois,
         "reinstalar mantém a chave que os sistemas já usam"
     );
 
-    let (status, _) = b.post("/apps/escuta/remover?apagar_dados=true").await;
+    let (status, _) = b.post("/apps/segredo/remover?apagar_dados=true").await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    assert!(!b.dados.path().join("segredos/escuta.json").exists());
-    b.post("/apps/escuta/instalar").await;
-    let (_, nova) = b.get("/apps/escuta/segredos").await;
+    assert!(!b.dados.path().join("segredos/segredo.json").exists());
+    b.post("/apps/segredo/instalar").await;
+    let (_, nova) = b.get("/apps/segredo/segredos").await;
     assert_ne!(nova, antes, "depois de apagar os dados, é outra instalação");
 }
 

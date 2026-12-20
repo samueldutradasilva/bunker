@@ -65,7 +65,7 @@ async fn falha_ao_subir_desfaz_tudo_e_explica_em_portugues() {
 async fn falha_ao_baixar_imagem_nao_tenta_subir() {
     let b = comum::bancada();
     b.executor.falhar_quando(" pull");
-    let (status, corpo) = b.post("/apps/escuta/instalar").await;
+    let (status, corpo) = b.post("/apps/vaultwarden/instalar").await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     assert!(
         corpo["erro"]
@@ -93,7 +93,11 @@ async fn falha_mantem_dados_que_ja_existiam() {
 #[tokio::test]
 async fn app_fora_do_catalogo_da_404_sem_tocar_em_nada() {
     let b = comum::bancada();
-    for id in ["nao-existe", "..%2F..%2Fetc", "escuta%3B%20rm%20-rf%20%2F"] {
+    for id in [
+        "nao-existe",
+        "..%2F..%2Fetc",
+        "vaultwarden%3B%20rm%20-rf%20%2F",
+    ] {
         let (status, _) = b.post(&format!("/apps/{id}/instalar")).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{id}");
     }
@@ -104,10 +108,10 @@ async fn app_fora_do_catalogo_da_404_sem_tocar_em_nada() {
 #[tokio::test]
 async fn instalar_duas_vezes_da_conflito() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
-    let (status, corpo) = b.post("/apps/escuta/instalar").await;
+    b.post("/apps/vaultwarden/instalar").await;
+    let (status, corpo) = b.post("/apps/vaultwarden/instalar").await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(corpo["erro"], "o app \"escuta\" já está instalado");
+    assert_eq!(corpo["erro"], "o app \"vaultwarden\" já está instalado");
 }
 
 #[tokio::test]
@@ -160,15 +164,15 @@ async fn remover_derruba_o_projeto_e_mantem_os_dados() {
 #[tokio::test]
 async fn remover_app_nao_instalado_da_conflito() {
     let b = comum::bancada();
-    let (status, corpo) = b.post("/apps/escuta/remover").await;
+    let (status, corpo) = b.post("/apps/vaultwarden/remover").await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(corpo["erro"], "o app \"escuta\" não está instalado");
+    assert_eq!(corpo["erro"], "o app \"vaultwarden\" não está instalado");
 }
 
 #[tokio::test]
 async fn estado_sobrevive_a_um_novo_gerenciador() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
+    b.post("/apps/vaultwarden/instalar").await;
     // Outro gerenciador na mesma pasta = o bunkerd depois de reiniciar.
     let novo = bunkerd::apps::Gerenciador::new(
         comum::catalogo_do_repositorio(),
@@ -176,7 +180,7 @@ async fn estado_sobrevive_a_um_novo_gerenciador() {
         b.executor.clone(),
     );
     let estado = novo.instalados().await.unwrap();
-    assert!(estado.apps.contains_key("escuta"));
+    assert!(estado.apps.contains_key("vaultwarden"));
 }
 
 #[tokio::test]
@@ -185,11 +189,11 @@ async fn segunda_operacao_no_mesmo_app_recebe_ocupado() {
     let porteira = b.executor.segurar();
     let estado = b.estado.clone();
     // Primeira instalação fica parada no `docker compose pull`.
-    let primeira = tokio::spawn(async move { estado.gerenciador.instalar("escuta").await });
+    let primeira = tokio::spawn(async move { estado.gerenciador.instalar("vaultwarden").await });
     while b.executor.historico().is_empty() {
         tokio::task::yield_now().await;
     }
-    let (status, corpo) = b.post("/apps/escuta/remover").await;
+    let (status, corpo) = b.post("/apps/vaultwarden/remover").await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert!(
         corpo["erro"]
@@ -197,7 +201,7 @@ async fn segunda_operacao_no_mesmo_app_recebe_ocupado() {
             .unwrap()
             .contains("em outra operação")
     );
-    // Outro app não é afetado pela trava do escuta.
+    // Outro app não é afetado pela trava do vaultwarden.
     let outro = b.estado.gerenciador.instalados().await;
     assert!(outro.is_ok());
 

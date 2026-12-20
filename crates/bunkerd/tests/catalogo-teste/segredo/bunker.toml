@@ -1,0 +1,6 @@
+id = "segredo"
+nome = "segredo"
+descricao = "App mínimo com um segredo gerado pelo Bunker, só para testes."
+versao = "1.0.0"
+porta_web = 18996
+segredos = ["CHAVE_DE_TESTE"]
