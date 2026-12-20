@@ -7,6 +7,7 @@
 use super::estado::{AppInstalado, ArquivoDeEstado};
 use super::executor::{Comando, Executor};
 use super::pastas::{ErroPasta, Pastas};
+use super::tailscale::Tailscale;
 use bunker_core::catalogo::Catalogo;
 use bunker_core::manifesto::{ARQUIVO_COMPOSE, Manifesto};
 use std::collections::HashMap;
@@ -41,6 +42,7 @@ pub struct Gerenciador {
     catalogo: Arc<Catalogo>,
     pastas: Pastas,
     executor: Arc<dyn Executor>,
+    tailscale: Tailscale,
     /// Uma trava por app: duas operações no mesmo app não se atropelam.
     travas: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Uma trava para o arquivo de estado, que é compartilhado.
@@ -56,6 +58,7 @@ impl Gerenciador {
         Self {
             catalogo,
             pastas: Pastas::new(raiz),
+            tailscale: Tailscale::new(executor.clone()),
             executor,
             travas: Mutex::default(),
             trava_do_estado: tokio::sync::Mutex::new(()),
@@ -91,8 +94,23 @@ impl Gerenciador {
             return Err(erro);
         }
 
+        // O endereço HTTPS não derruba a instalação: sem ele, o app
+        // funciona dentro do servidor e o aviso diz o que falta.
+        let (endereco, aviso) = match self
+            .tailscale
+            .publicar(id, manifesto.metadados.porta_web)
+            .await
+        {
+            Ok(endereco) => (Some(endereco), None),
+            Err(motivo) => {
+                tracing::warn!("{id} sem endereço HTTPS: {motivo}");
+                (None, Some(motivo))
+            }
+        };
         let instalado = AppInstalado {
             versao: manifesto.metadados.versao.clone(),
+            endereco,
+            aviso,
         };
         self.alterar_estado(|e| {
             e.apps.insert(id.into(), instalado.clone());
@@ -108,8 +126,16 @@ impl Gerenciador {
             return Err(ErroApp::ForaDoCatalogo(id.into()));
         }
         let _trava = self.travar(id)?;
-        if !self.instalados().await?.apps.contains_key(id) {
+        let estado = self.instalados().await?;
+        let Some(app) = estado.apps.get(id) else {
             return Err(ErroApp::NaoInstalado(id.into()));
+        };
+        // Tira o endereço antes de derrubar: ninguém de fora chega a um
+        // app que está parando.
+        if app.endereco.is_some() {
+            if let Err(motivo) = self.tailscale.retirar(id).await {
+                tracing::warn!("ao retirar o endereço de {id}: {motivo}");
+            }
         }
         self.compose(id, "remover", &["down", "--remove-orphans"])
             .await?;

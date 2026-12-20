@@ -59,9 +59,28 @@ pub struct ExecutorFalso {
     /// Se houver, cada comando espera uma licença antes de responder:
     /// serve para segurar uma operação no meio e testar concorrência.
     porteira: Mutex<Option<std::sync::Arc<tokio::sync::Semaphore>>>,
+    /// Saídas combinadas: o primeiro par cujo trecho aparece na linha de
+    /// comando (programa + argumentos) responde com aquele stdout.
+    respostas: Mutex<Vec<(String, String)>>,
 }
 
 impl ExecutorFalso {
+    /// Comandos cuja linha contenha `trecho` respondem `stdout`.
+    pub fn responder(&self, trecho: &str, stdout: &str) {
+        self.respostas
+            .lock()
+            .unwrap()
+            .push((trecho.to_string(), stdout.to_string()));
+    }
+
+    /// Só os comandos de um programa (`docker`, `tailscale`).
+    pub fn historico_de(&self, programa: &str) -> Vec<String> {
+        self.historico()
+            .into_iter()
+            .filter(|l| l.starts_with(&format!("{programa} ")))
+            .collect()
+    }
+
     /// O próximo comando cujos argumentos contenham `trecho` falha.
     pub fn falhar_quando(&self, trecho: &str) {
         *self.falhar_quando.lock().unwrap() = Some(trecho.to_string());
@@ -87,7 +106,15 @@ impl ExecutorFalso {
 
 impl Executor for ExecutorFalso {
     fn executar(&self, comando: Comando) -> Futuro<'_, std::io::Result<Saida>> {
-        let linha = comando.args.join(" ");
+        let linha = format!("{} {}", comando.programa, comando.args.join(" "));
+        let stdout = self
+            .respostas
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(t, _)| linha.contains(t.as_str()))
+            .map(|(_, s)| s.clone())
+            .unwrap_or_default();
         let falha = self
             .falhar_quando
             .lock()
@@ -102,7 +129,7 @@ impl Executor for ExecutorFalso {
             }
             Ok(Saida {
                 sucesso: !falha,
-                stdout: String::new(),
+                stdout: if falha { String::new() } else { stdout },
                 stderr: if falha {
                     "erro simulado pelo teste".into()
                 } else {

@@ -59,10 +59,14 @@ async fn main() -> ExitCode {
             comando: Some(ComandoApps::Instalar { id }),
         } => {
             println!("Instalando {id}. Baixar as imagens pode levar alguns minutos...");
-            cliente
-                .instalar(&id)
-                .await
-                .map(|app| println!("{} {} instalado.", app.id, app.versao))
+            cliente.instalar(&id).await.map(|app| {
+                println!("{} {} instalado.", app.id, app.versao);
+                match (app.endereco, app.aviso) {
+                    (Some(endereco), _) => println!("Endereço: {endereco}"),
+                    (None, Some(aviso)) => println!("⚠ Sem endereço HTTPS: {aviso}"),
+                    (None, None) => {}
+                }
+            })
         }
         Comando::Apps {
             comando: Some(ComandoApps::Remover { id }),

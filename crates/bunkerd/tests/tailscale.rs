@@ -1,0 +1,138 @@
+//! Endereço HTTPS por app (T04), com o executor falso imitando o Tailscale.
+
+mod comum;
+
+use axum::http::StatusCode;
+
+const STATUS_COM_TAG: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"DNSName":"ubuntu-server.tail73b6ba.ts.net.","Tags":["tag:bunker"]}}"#;
+const STATUS_SEM_TAG: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"DNSName":"ubuntu-server.tail73b6ba.ts.net."}}"#;
+
+#[tokio::test]
+async fn instalar_publica_so_a_porta_web_e_devolve_o_endereco() {
+    let b = comum::bancada();
+    b.executor
+        .responder("tailscale status --json", STATUS_COM_TAG);
+    let (status, corpo) = b.post("/apps/vaultwarden/instalar").await;
+    assert_eq!(status, StatusCode::OK, "{corpo}");
+    assert_eq!(corpo["endereco"], "https://vaultwarden.tail73b6ba.ts.net");
+    assert!(corpo.get("aviso").is_none(), "{corpo}");
+    assert_eq!(
+        b.executor.historico_de("tailscale"),
+        [
+            "tailscale status --json",
+            "tailscale serve --service=svc:vaultwarden --https=443 127.0.0.1:18081",
+        ]
+    );
+    // O endereço fica gravado e aparece na listagem.
+    let (_, lista) = b.get("/apps").await;
+    assert_eq!(
+        lista[0]["endereco"],
+        "https://vaultwarden.tail73b6ba.ts.net"
+    );
+}
+
+#[tokio::test]
+async fn publicar_so_depois_de_subir_o_app() {
+    let b = comum::bancada();
+    b.executor
+        .responder("tailscale status --json", STATUS_COM_TAG);
+    b.post("/apps/escuta/instalar").await;
+    let h = b.executor.historico();
+    let up = h.iter().position(|l| l.contains(" up -d")).unwrap();
+    let serve = h
+        .iter()
+        .position(|l| l.starts_with("tailscale serve --service"))
+        .unwrap();
+    assert!(up < serve, "{h:?}");
+}
+
+#[tokio::test]
+async fn maquina_sem_tag_instala_o_app_mas_avisa_e_nao_publica() {
+    let b = comum::bancada();
+    b.executor
+        .responder("tailscale status --json", STATUS_SEM_TAG);
+    let (status, corpo) = b.post("/apps/escuta/instalar").await;
+    assert_eq!(status, StatusCode::OK, "{corpo}");
+    assert!(corpo.get("endereco").is_none());
+    assert!(
+        corpo["aviso"].as_str().unwrap().contains("tag:bunker"),
+        "{corpo}"
+    );
+    assert!(
+        !b.executor
+            .historico()
+            .iter()
+            .any(|l| l.starts_with("tailscale serve"))
+    );
+}
+
+#[tokio::test]
+async fn tailscale_fora_do_ar_nao_derruba_a_instalacao() {
+    let b = comum::bancada();
+    // Sem resposta combinada: o status vem vazio, como um Tailscale desligado.
+    let (status, corpo) = b.post("/apps/escuta/instalar").await;
+    assert_eq!(status, StatusCode::OK, "{corpo}");
+    assert!(corpo.get("endereco").is_none());
+    assert!(corpo["aviso"].is_string(), "{corpo}");
+}
+
+#[tokio::test]
+async fn serve_recusado_vira_aviso_com_o_motivo() {
+    let b = comum::bancada();
+    b.executor
+        .responder("tailscale status --json", STATUS_COM_TAG);
+    b.executor.falhar_quando("--service=svc:escuta");
+    let (status, corpo) = b.post("/apps/escuta/instalar").await;
+    assert_eq!(status, StatusCode::OK, "{corpo}");
+    assert_eq!(
+        corpo["aviso"],
+        "o tailscale recusou: erro simulado pelo teste"
+    );
+}
+
+#[tokio::test]
+async fn remover_retira_o_endereco_antes_de_derrubar() {
+    let b = comum::bancada();
+    b.executor
+        .responder("tailscale status --json", STATUS_COM_TAG);
+    b.post("/apps/vaultwarden/instalar").await;
+    let (status, _) = b.post("/apps/vaultwarden/remover").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let h = b.executor.historico();
+    let clear = h
+        .iter()
+        .position(|l| l == "tailscale serve clear svc:vaultwarden")
+        .unwrap_or_else(|| panic!("{h:#?}"));
+    let down = h
+        .iter()
+        .rposition(|l| l.ends_with(" down --remove-orphans"))
+        .unwrap();
+    assert!(clear < down, "{h:?}");
+}
+
+#[tokio::test]
+async fn remover_app_sem_endereco_nao_mexe_no_tailscale() {
+    let b = comum::bancada();
+    b.post("/apps/escuta/instalar").await; // sem Tailscale: sem endereço
+    b.post("/apps/escuta/remover").await;
+    assert!(
+        !b.executor
+            .historico()
+            .iter()
+            .any(|l| l.contains("serve clear"))
+    );
+}
+
+#[tokio::test]
+async fn estado_antigo_sem_endereco_continua_legivel() {
+    // Formato gravado pela T03, antes de existir o campo `endereco`.
+    let b = comum::bancada();
+    std::fs::write(
+        b.dados.path().join("estado.json"),
+        r#"{"formato":1,"apps":{"escuta":{"versao":"0.1.0"}}}"#,
+    )
+    .unwrap();
+    let (_, lista) = b.get("/apps").await;
+    assert_eq!(lista[0]["id"], "escuta");
+    assert!(lista[0].get("endereco").is_none());
+}
