@@ -168,3 +168,33 @@ async fn app_que_cai_aparece_com_problema_e_o_log() {
         "{motivo}"
     );
 }
+
+#[tokio::test]
+#[ignore = "precisa de Docker; roda na VM de testes"]
+async fn logs_e_acompanhamento_com_docker_de_verdade() {
+    use futures_util::StreamExt;
+    let dados = tempfile::tempdir().unwrap();
+    let g = gerenciador(dados.path());
+    g.instalar("quebra").await.unwrap();
+    // Espera o contêiner cair ao menos uma vez e escrever no log.
+    esperar_estado(&g, "quebra", "com-problema").await;
+
+    let linhas = g.logs("quebra", 5).await.unwrap();
+    println!("últimas linhas: {linhas:?}");
+    assert!(
+        linhas
+            .iter()
+            .any(|l| l.contains("arquivo de configuração ausente")),
+        "{linhas:?}"
+    );
+
+    let mut fluxo = g.acompanhar_logs("quebra", 1).await.unwrap();
+    let primeira = tokio::time::timeout(Duration::from_secs(15), fluxo.next())
+        .await
+        .expect("o acompanhamento não mandou nada em 15 s");
+    println!("ao vivo: {primeira:?}");
+    assert!(primeira.is_some());
+    drop(fluxo);
+
+    g.remover("quebra").await.unwrap();
+}

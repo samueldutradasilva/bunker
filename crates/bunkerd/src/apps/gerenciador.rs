@@ -4,13 +4,14 @@
 //! do app, preparar as pastas, chamar o `docker compose` e só então gravar
 //! o estado. Se algo falhar no meio, o que foi feito é desfeito.
 
-use super::docker::{EstadoDoApp, LeitorBollard, LeitorDocker, resumir};
+use super::docker::{EstadoDoApp, FluxoDeLinhas, LeitorBollard, LeitorDocker, resumir};
 use super::estado::{AppInstalado, ArquivoDeEstado};
 use super::executor::{Comando, Executor};
 use super::pastas::{ErroPasta, Pastas};
 use super::tailscale::Tailscale;
 use bunker_core::catalogo::Catalogo;
 use bunker_core::manifesto::{ARQUIVO_COMPOSE, Manifesto};
+use futures_util::StreamExt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -37,7 +38,17 @@ pub enum ErroApp {
     SemDocker(std::io::Error),
     #[error("erro ao gravar o estado: {0}")]
     Estado(std::io::Error),
+    #[error("{0}")]
+    Leitura(String),
+    #[error("já há {0} acompanhamentos de log abertos; feche um antes de abrir outro")]
+    MuitosAcompanhamentos(usize),
 }
+
+/// Limite de linhas de log por pedido.
+pub const MAXIMO_DE_LINHAS: usize = 1000;
+/// Quantos acompanhamentos de log ao vivo podem estar abertos ao mesmo
+/// tempo, somando todos os apps. Cada um segura uma conexão com o Docker.
+pub const MAXIMO_DE_ACOMPANHAMENTOS: usize = 4;
 
 /// Quantas linhas de log mostrar quando um app está com problema.
 const LINHAS_DE_LOG_NO_PROBLEMA: usize = 3;
@@ -56,6 +67,7 @@ pub struct Gerenciador {
     executor: Arc<dyn Executor>,
     tailscale: Tailscale,
     leitor: Arc<dyn LeitorDocker>,
+    acompanhamentos: Arc<tokio::sync::Semaphore>,
     /// Uma trava por app: duas operações no mesmo app não se atropelam.
     travas: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Uma trava para o arquivo de estado, que é compartilhado.
@@ -74,6 +86,7 @@ impl Gerenciador {
             tailscale: Tailscale::new(executor.clone()),
             executor,
             leitor: Arc::new(LeitorBollard::conectar()),
+            acompanhamentos: Arc::new(tokio::sync::Semaphore::new(MAXIMO_DE_ACOMPANHAMENTOS)),
             travas: Mutex::default(),
             trava_do_estado: tokio::sync::Mutex::new(()),
         }
@@ -197,6 +210,62 @@ impl Gerenciador {
                 }
             }
         }
+    }
+
+    /// Últimas `n` linhas de log do app (de todos os contêineres dele).
+    pub async fn logs(&self, id: &str, n: usize) -> Result<Vec<String>, ErroApp> {
+        let conteineres = self.conteineres_do_app(id).await?;
+        let n = n.clamp(1, MAXIMO_DE_LINHAS);
+        let prefixar = conteineres.len() > 1;
+        let mut linhas = Vec::new();
+        for nome in &conteineres {
+            let deste = self
+                .leitor
+                .ultimas_linhas(nome, n)
+                .await
+                .map_err(ErroApp::Leitura)?;
+            linhas.extend(deste.into_iter().map(|l| rotular(prefixar, nome, l)));
+        }
+        let inicio = linhas.len().saturating_sub(n);
+        Ok(linhas.split_off(inicio))
+    }
+
+    /// As últimas `n` linhas e depois as novas, ao vivo. O fluxo segura uma
+    /// das vagas de acompanhamento até ser largado.
+    pub async fn acompanhar_logs(&self, id: &str, n: usize) -> Result<FluxoDeLinhas, ErroApp> {
+        let vaga = self
+            .acompanhamentos
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| ErroApp::MuitosAcompanhamentos(MAXIMO_DE_ACOMPANHAMENTOS))?;
+        let conteineres = self.conteineres_do_app(id).await?;
+        let n = n.clamp(1, MAXIMO_DE_LINHAS);
+        let prefixar = conteineres.len() > 1;
+        let fluxos = conteineres.into_iter().map(|nome| {
+            let fluxo = self.leitor.acompanhar(&nome, n);
+            fluxo.map(move |l| rotular(prefixar, &nome, l)).boxed()
+        });
+        let juntos = futures_util::stream::select_all(fluxos).map(move |linha| {
+            // A vaga vive enquanto o fluxo viver.
+            let _ = &vaga;
+            linha
+        });
+        Ok(Box::pin(juntos))
+    }
+
+    async fn conteineres_do_app(&self, id: &str) -> Result<Vec<String>, ErroApp> {
+        if self.catalogo.obter(id).is_none() {
+            return Err(ErroApp::ForaDoCatalogo(id.into()));
+        }
+        if !self.instalados().await?.apps.contains_key(id) {
+            return Err(ErroApp::NaoInstalado(id.into()));
+        }
+        let conteineres = self
+            .leitor
+            .conteineres(&format!("bunker-{id}"))
+            .await
+            .map_err(ErroApp::Leitura)?;
+        Ok(conteineres.into_iter().map(|c| c.nome).collect())
     }
 
     pub async fn iniciar(&self, id: &str) -> Result<(), ErroApp> {
@@ -373,6 +442,15 @@ impl Gerenciador {
         let mut estado = ArquivoDeEstado::ler(&caminho).map_err(ErroApp::Estado)?;
         mudar(&mut estado);
         estado.gravar(&caminho).map_err(ErroApp::Estado)
+    }
+}
+
+/// Com mais de um contêiner, cada linha diz de qual veio.
+fn rotular(prefixar: bool, conteiner: &str, linha: String) -> String {
+    if prefixar {
+        format!("{conteiner} | {linha}")
+    } else {
+        linha
     }
 }
 

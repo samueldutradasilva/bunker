@@ -35,9 +35,10 @@ pub struct Cliente {
 
 impl Cliente {
     pub fn new(endereco: EnderecoLocal) -> Self {
+        // Sem limite total no cliente: cada pedido comum põe o seu
+        // (TEMPO_MAXIMO); acompanhar logs ao vivo não tem fim marcado.
         let http = reqwest::Client::builder()
             .connect_timeout(TEMPO_PARA_CONECTAR)
-            .timeout(TEMPO_MAXIMO)
             .build()
             .expect("configuração fixa do cliente HTTP");
         Self { endereco, http }
@@ -94,15 +95,67 @@ impl Cliente {
             .map_err(ErroCliente::RespostaInesperada)
     }
 
+    /// Últimas `n` linhas de log do app.
+    pub async fn logs(&self, id: &str, n: usize) -> Result<Vec<String>, ErroCliente> {
+        let corpo: api::Logs = self
+            .pedir(
+                reqwest::Method::GET,
+                &format!("/apps/{}/logs?linhas={n}", caminho_seguro(id)),
+            )
+            .await?;
+        Ok(corpo.linhas)
+    }
+
+    /// Acompanha os logs ao vivo, chamando `cada_pedaco` com o texto que
+    /// chega, até o app parar ou o processo ser interrompido.
+    pub async fn seguir_logs(
+        &self,
+        id: &str,
+        n: usize,
+        mut cada_pedaco: impl FnMut(&str),
+    ) -> Result<(), ErroCliente> {
+        let caminho = format!("/apps/{}/logs?linhas={n}&seguir=true", caminho_seguro(id));
+        let mut resposta = self
+            .enviar_sem_limite(reqwest::Method::GET, &caminho)
+            .await?;
+        while let Some(pedaco) = resposta
+            .chunk()
+            .await
+            .map_err(ErroCliente::RespostaInesperada)?
+        {
+            cada_pedaco(&String::from_utf8_lossy(&pedaco));
+        }
+        Ok(())
+    }
+
     async fn enviar(
         &self,
         metodo: reqwest::Method,
         caminho: &str,
     ) -> Result<reqwest::Response, ErroCliente> {
+        self.enviar_com(metodo, caminho, Some(TEMPO_MAXIMO)).await
+    }
+
+    async fn enviar_sem_limite(
+        &self,
+        metodo: reqwest::Method,
+        caminho: &str,
+    ) -> Result<reqwest::Response, ErroCliente> {
+        self.enviar_com(metodo, caminho, None).await
+    }
+
+    async fn enviar_com(
+        &self,
+        metodo: reqwest::Method,
+        caminho: &str,
+        limite: Option<Duration>,
+    ) -> Result<reqwest::Response, ErroCliente> {
         let url = format!("http://{}{caminho}", self.endereco);
-        let resposta = self
-            .http
-            .request(metodo, url)
+        let mut pedido = self.http.request(metodo, url);
+        if let Some(limite) = limite {
+            pedido = pedido.timeout(limite);
+        }
+        let resposta = pedido
             .send()
             .await
             .map_err(|causa| ErroCliente::SemConexao {

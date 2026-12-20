@@ -14,6 +14,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use bunker_core::api::{self, AppDoCatalogo, Saude, Versao};
 use bunker_core::endereco::EnderecoLocal;
+use futures_util::StreamExt;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 
@@ -37,6 +38,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/apps", get(instalados))
         .route("/apps/{id}/instalar", post(instalar))
         .route("/apps/{id}/remover", post(remover))
+        .route("/apps/{id}/logs", get(logs))
         .route("/apps/{id}/iniciar", post(iniciar))
         .route("/apps/{id}/parar", post(parar))
         .route("/apps/{id}/reiniciar", post(reiniciar))
@@ -100,6 +102,40 @@ async fn instalar(
     Ok(Json(para_api(&estado.gerenciador, id, app).await))
 }
 
+#[derive(serde::Deserialize)]
+struct PedidoDeLogs {
+    linhas: Option<usize>,
+    #[serde(default)]
+    seguir: bool,
+}
+
+/// `GET /apps/{id}/logs?linhas=N`: JSON `{"linhas": [...]}`.
+/// Com `&seguir=true`: texto puro, uma linha por vez, até o cliente sair.
+async fn logs(
+    State(estado): State<Estado>,
+    Path(id): Path<String>,
+    axum::extract::Query(pedido): axum::extract::Query<PedidoDeLogs>,
+) -> Result<Response, ErroApi> {
+    let n = pedido.linhas.unwrap_or(100);
+    if pedido.seguir {
+        let fluxo = estado.gerenciador.acompanhar_logs(&id, n).await?;
+        let corpo = axum::body::Body::from_stream(
+            fluxo.map(|linha| Ok::<_, std::convert::Infallible>(format!("{linha}\n"))),
+        );
+        Ok((
+            [(
+                axum::http::header::CONTENT_TYPE,
+                "text/plain; charset=utf-8",
+            )],
+            corpo,
+        )
+            .into_response())
+    } else {
+        let linhas = estado.gerenciador.logs(&id, n).await?;
+        Ok(Json(api::Logs { linhas }).into_response())
+    }
+}
+
 async fn iniciar(
     State(estado): State<Estado>,
     Path(id): Path<String>,
@@ -153,7 +189,10 @@ impl IntoResponse for ErroApi {
             | ErroApp::JaInstalado(_)
             | ErroApp::NaoInstalado(_)
             | ErroApp::Pasta(_) => StatusCode::CONFLICT,
-            ErroApp::Docker { .. } | ErroApp::SemDocker(_) => StatusCode::BAD_GATEWAY,
+            ErroApp::Docker { .. } | ErroApp::SemDocker(_) | ErroApp::Leitura(_) => {
+                StatusCode::BAD_GATEWAY
+            }
+            ErroApp::MuitosAcompanhamentos(_) => StatusCode::TOO_MANY_REQUESTS,
             ErroApp::Estado(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         if status.is_server_error() {

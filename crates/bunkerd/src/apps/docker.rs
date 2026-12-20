@@ -8,7 +8,12 @@
 use super::executor::Futuro;
 use bollard::Docker;
 use bollard::query_parameters::{ListContainersOptionsBuilder, LogsOptionsBuilder};
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
+use std::pin::Pin;
+
+/// Linhas de log chegando ao vivo. Termina quando o contêiner para ou
+/// quando quem lê larga o fluxo (o cliente desconectou).
+pub type FluxoDeLinhas = Pin<Box<dyn Stream<Item = String> + Send>>;
 use std::collections::HashMap;
 
 /// Situação de um contêiner, já interpretada.
@@ -39,6 +44,9 @@ pub trait LeitorDocker: Send + Sync {
         &'a self,
         projeto: &'a str,
     ) -> Futuro<'a, Result<Vec<InfoConteiner>, String>>;
+    /// As últimas `n` linhas e, depois, cada linha nova, até o fluxo ser
+    /// largado.
+    fn acompanhar(&self, conteiner: &str, n: usize) -> FluxoDeLinhas;
     /// Últimas `n` linhas de log (saída e erro) de um contêiner.
     fn ultimas_linhas<'a>(
         &'a self,
@@ -127,6 +135,34 @@ impl LeitorDocker for LeitorBollard {
             infos.sort_by(|a, b| a.nome.cmp(&b.nome));
             Ok(infos)
         })
+    }
+
+    fn acompanhar(&self, conteiner: &str, n: usize) -> FluxoDeLinhas {
+        let Ok(docker) = self.docker().cloned() else {
+            return Box::pin(futures_util::stream::once(async {
+                "não consegui conectar ao Docker".to_string()
+            }));
+        };
+        let opcoes = LogsOptionsBuilder::default()
+            .stdout(true)
+            .stderr(true)
+            .follow(true)
+            .tail(&n.to_string())
+            .build();
+        let conteiner = conteiner.to_string();
+        let fluxo = docker
+            .logs(&conteiner, Some(opcoes))
+            // Um erro do Docker encerra o fluxo; não há o que repetir.
+            .take_while(|r| futures_util::future::ready(r.is_ok()))
+            .filter_map(|r| async move { r.ok() })
+            .flat_map(|pedaco| {
+                let linhas: Vec<String> = String::from_utf8_lossy(&pedaco.into_bytes())
+                    .lines()
+                    .map(|l| l.trim_end().to_string())
+                    .collect();
+                futures_util::stream::iter(linhas)
+            });
+        Box::pin(fluxo)
     }
 
     fn ultimas_linhas<'a>(
@@ -283,6 +319,19 @@ pub struct LeitorFalso {
     conteineres: std::sync::Mutex<HashMap<String, Vec<InfoConteiner>>>,
     logs: std::sync::Mutex<HashMap<String, Vec<String>>>,
     fora_do_ar: std::sync::atomic::AtomicBool,
+    /// Canais por onde o teste empurra linhas "ao vivo".
+    ao_vivo: std::sync::Mutex<HashMap<String, Vec<tokio::sync::mpsc::UnboundedSender<String>>>>,
+    /// Quantos fluxos ao vivo estão abertos agora.
+    pub fluxos_abertos: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// Diminui o contador quando o fluxo é largado.
+struct Contagem(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for Contagem {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl LeitorFalso {
@@ -300,6 +349,13 @@ impl LeitorFalso {
         );
     }
 
+    /// Manda uma linha nova para quem estiver acompanhando `conteiner`.
+    pub fn escrever(&self, conteiner: &str, linha: &str) {
+        if let Some(canais) = self.ao_vivo.lock().unwrap().get_mut(conteiner) {
+            canais.retain(|c| c.send(linha.to_string()).is_ok());
+        }
+    }
+
     /// Simula o Docker fora do ar.
     pub fn desligar(&self) {
         self.fora_do_ar
@@ -308,6 +364,31 @@ impl LeitorFalso {
 }
 
 impl LeitorDocker for LeitorFalso {
+    fn acompanhar(&self, conteiner: &str, n: usize) -> FluxoDeLinhas {
+        let mut anteriores = self
+            .logs
+            .lock()
+            .unwrap()
+            .get(conteiner)
+            .cloned()
+            .unwrap_or_default();
+        let anteriores = anteriores.split_off(anteriores.len().saturating_sub(n));
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        self.ao_vivo
+            .lock()
+            .unwrap()
+            .entry(conteiner.to_string())
+            .or_default()
+            .push(tx);
+        self.fluxos_abertos
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let contagem = Contagem(self.fluxos_abertos.clone());
+        let novas = futures_util::stream::unfold((rx, contagem), |(mut rx, c)| async move {
+            rx.recv().await.map(|linha| (linha, (rx, c)))
+        });
+        Box::pin(futures_util::stream::iter(anteriores).chain(novas))
+    }
+
     fn conteineres<'a>(
         &'a self,
         projeto: &'a str,
