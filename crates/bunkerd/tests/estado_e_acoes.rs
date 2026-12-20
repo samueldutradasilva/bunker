@@ -17,9 +17,11 @@ fn c(nome: &str, s: bunkerd::apps::docker::SituacaoDoConteiner) -> InfoConteiner
 #[tokio::test]
 async fn app_rodando_aparece_como_rodando() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
-    b.docker
-        .definir("bunker-escuta", vec![c("bunker-escuta-escuta-1", Rodando)]);
+    b.post("/apps/vaultwarden/instalar").await;
+    b.docker.definir(
+        "bunker-vaultwarden",
+        vec![c("bunker-vaultwarden-vaultwarden-1", Rodando)],
+    );
     let (_, lista) = b.get("/apps").await;
     assert_eq!(lista[0]["estado"], "rodando");
     assert!(lista[0].get("motivo").is_none());
@@ -53,8 +55,8 @@ async fn app_reiniciando_em_laco_mostra_problema_com_o_ultimo_log() {
 #[tokio::test]
 async fn parar_roda_stop_e_o_app_fica_parado_mesmo_com_codigo_de_sinal() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
-    let (status, _) = b.post("/apps/escuta/parar").await;
+    b.post("/apps/vaultwarden/instalar").await;
+    let (status, _) = b.post("/apps/vaultwarden/parar").await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(
         b.executor
@@ -65,8 +67,11 @@ async fn parar_roda_stop_e_o_app_fica_parado_mesmo_com_codigo_de_sinal() {
     );
     // Depois do stop, o Docker mostra saída 137 (SIGKILL): não é problema.
     b.docker.definir(
-        "bunker-escuta",
-        vec![c("bunker-escuta-escuta-1", Parado { codigo: 137 })],
+        "bunker-vaultwarden",
+        vec![c(
+            "bunker-vaultwarden-vaultwarden-1",
+            Parado { codigo: 137 },
+        )],
     );
     let (_, lista) = b.get("/apps").await;
     assert_eq!(lista[0]["estado"], "parado");
@@ -75,9 +80,9 @@ async fn parar_roda_stop_e_o_app_fica_parado_mesmo_com_codigo_de_sinal() {
 #[tokio::test]
 async fn iniciar_depois_de_parar_volta_a_considerar_quedas_como_problema() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
-    b.post("/apps/escuta/parar").await;
-    let (status, _) = b.post("/apps/escuta/iniciar").await;
+    b.post("/apps/vaultwarden/instalar").await;
+    b.post("/apps/vaultwarden/parar").await;
+    let (status, _) = b.post("/apps/vaultwarden/iniciar").await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(
         b.executor
@@ -87,8 +92,11 @@ async fn iniciar_depois_de_parar_volta_a_considerar_quedas_como_problema() {
             .ends_with(" up -d --remove-orphans")
     );
     b.docker.definir(
-        "bunker-escuta",
-        vec![c("bunker-escuta-escuta-1", Parado { codigo: 137 })],
+        "bunker-vaultwarden",
+        vec![c(
+            "bunker-vaultwarden-vaultwarden-1",
+            Parado { codigo: 137 },
+        )],
     );
     let (_, lista) = b.get("/apps").await;
     assert_eq!(lista[0]["estado"], "com-problema");
@@ -97,8 +105,8 @@ async fn iniciar_depois_de_parar_volta_a_considerar_quedas_como_problema() {
 #[tokio::test]
 async fn reiniciar_roda_restart() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
-    let (status, _) = b.post("/apps/escuta/reiniciar").await;
+    b.post("/apps/vaultwarden/instalar").await;
+    let (status, _) = b.post("/apps/vaultwarden/reiniciar").await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(
         b.executor
@@ -113,7 +121,7 @@ async fn reiniciar_roda_restart() {
 async fn acoes_em_app_nao_instalado_ou_fora_do_catalogo() {
     let b = comum::bancada();
     for acao in ["iniciar", "parar", "reiniciar"] {
-        let (status, corpo) = b.post(&format!("/apps/escuta/{acao}")).await;
+        let (status, corpo) = b.post(&format!("/apps/vaultwarden/{acao}")).await;
         assert_eq!(status, StatusCode::CONFLICT, "{acao}: {corpo}");
         let (status, _) = b.post(&format!("/apps/nao-existe/{acao}")).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{acao}");
@@ -124,13 +132,13 @@ async fn acoes_em_app_nao_instalado_ou_fora_do_catalogo() {
 #[tokio::test]
 async fn falha_ao_parar_nao_marca_o_app_como_parado_pelo_dono() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
+    b.post("/apps/vaultwarden/instalar").await;
     b.executor.falhar_quando(" stop");
-    let (status, _) = b.post("/apps/escuta/parar").await;
+    let (status, _) = b.post("/apps/vaultwarden/parar").await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     b.docker.definir(
-        "bunker-escuta",
-        vec![c("bunker-escuta-escuta-1", Parado { codigo: 1 })],
+        "bunker-vaultwarden",
+        vec![c("bunker-vaultwarden-vaultwarden-1", Parado { codigo: 1 })],
     );
     let (_, lista) = b.get("/apps").await;
     assert_eq!(lista[0]["estado"], "com-problema");
@@ -139,7 +147,7 @@ async fn falha_ao_parar_nao_marca_o_app_como_parado_pelo_dono() {
 #[tokio::test]
 async fn docker_fora_do_ar_aparece_como_desconhecido_com_o_motivo() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
+    b.post("/apps/vaultwarden/instalar").await;
     b.docker.desligar();
     let (status, lista) = b.get("/apps").await;
     assert_eq!(status, StatusCode::OK);
@@ -150,10 +158,10 @@ async fn docker_fora_do_ar_aparece_como_desconhecido_com_o_motivo() {
 #[tokio::test]
 async fn app_em_instalacao_aparece_em_operacao() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await;
+    b.post("/apps/vaultwarden/instalar").await;
     let porteira = b.executor.segurar();
     let estado = b.estado.clone();
-    let parada = tokio::spawn(async move { estado.gerenciador.reiniciar("escuta").await });
+    let parada = tokio::spawn(async move { estado.gerenciador.reiniciar("vaultwarden").await });
     while !b
         .executor
         .historico()

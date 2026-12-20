@@ -67,13 +67,13 @@ async fn catalogo_formatado_mostra_o_aviso_de_permissao() {
 async fn instalar_e_remover_pela_cli_mostram_o_motivo_do_daemon() {
     let cliente = Cliente::new(bunkerd_de_teste().await);
     assert_eq!(cliente.instalados().await.unwrap(), vec![]);
-    let app = cliente.instalar("escuta").await.unwrap();
-    assert_eq!(app.versao, "0.1.0");
-    let erro = cliente.instalar("escuta").await.unwrap_err();
-    assert_eq!(erro.to_string(), "o app \"escuta\" já está instalado");
+    let app = cliente.instalar("vaultwarden").await.unwrap();
+    assert_eq!(app.versao, "1.37.5");
+    let erro = cliente.instalar("vaultwarden").await.unwrap_err();
+    assert_eq!(erro.to_string(), "o app \"vaultwarden\" já está instalado");
     let erro = cliente.instalar("../../etc").await.unwrap_err();
     assert_eq!(erro.to_string(), "o app \"../../etc\" não está no catálogo");
-    cliente.remover("escuta", false).await.unwrap();
+    cliente.remover("vaultwarden", false).await.unwrap();
     assert_eq!(cliente.instalados().await.unwrap(), vec![]);
 }
 
@@ -98,9 +98,9 @@ async fn seguir_logs_pela_cli_recebe_as_linhas_ao_vivo() {
     let endereco = EnderecoLocal::novo(listener.local_addr().unwrap()).unwrap();
     tokio::spawn(bunkerd::servir(listener, estado));
     let cliente = Cliente::new(endereco);
-    cliente.instalar("escuta").await.unwrap();
+    cliente.instalar("vaultwarden").await.unwrap();
     docker.definir(
-        "bunker-escuta",
+        "bunker-vaultwarden",
         vec![bunkerd::apps::docker::InfoConteiner {
             nome: "e-1".into(),
             situacao: bunkerd::apps::docker::SituacaoDoConteiner::Rodando,
@@ -112,7 +112,7 @@ async fn seguir_logs_pela_cli_recebe_as_linhas_ao_vivo() {
     let r = recebido.clone();
     let tarefa = tokio::spawn(async move {
         cliente
-            .seguir_logs("escuta", 10, |t| r.lock().unwrap().push_str(t))
+            .seguir_logs("vaultwarden", 10, |t| r.lock().unwrap().push_str(t))
             .await
     });
     // Espera o acompanhamento abrir e manda uma linha nova.

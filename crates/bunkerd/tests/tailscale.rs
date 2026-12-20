@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 const STATUS_COM_TAG: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"DNSName":"ubuntu-server.tail73b6ba.ts.net.","Tags":["tag:bunker"]}}"#;
 /// Como o `tailscale status --json` real fica depois da aprovação: a
 /// máquina aparece como host dos Services em `CapMap."service-host"`.
-const STATUS_APROVADO: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"Tags":["tag:bunker"],"CapMap":{"service-host":[{"svc:vaultwarden":["100.103.92.6"],"svc:escuta":["100.103.92.5","fd7a:115c:a1e0::92c:5c06"]}]}}}"#;
+const STATUS_APROVADO: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"Tags":["tag:bunker"],"CapMap":{"service-host":[{"svc:vaultwarden":["100.103.92.6"],"svc:vaultwarden":["100.103.92.5","fd7a:115c:a1e0::92c:5c06"]}]}}}"#;
 const STATUS_SEM_TAG: &str = r#"{"MagicDNSSuffix":"tail73b6ba.ts.net","Self":{"DNSName":"ubuntu-server.tail73b6ba.ts.net."}}"#;
 
 #[tokio::test]
@@ -39,7 +39,7 @@ async fn publicar_so_depois_de_subir_o_app() {
     let b = comum::bancada();
     b.executor
         .responder("tailscale status --json", STATUS_COM_TAG);
-    b.post("/apps/escuta/instalar").await;
+    b.post("/apps/vaultwarden/instalar").await;
     let h = b.executor.historico();
     let up = h.iter().position(|l| l.contains(" up -d")).unwrap();
     let serve = h
@@ -54,7 +54,7 @@ async fn maquina_sem_tag_instala_o_app_mas_avisa_e_nao_publica() {
     let b = comum::bancada();
     b.executor
         .responder("tailscale status --json", STATUS_SEM_TAG);
-    let (status, corpo) = b.post("/apps/escuta/instalar").await;
+    let (status, corpo) = b.post("/apps/vaultwarden/instalar").await;
     assert_eq!(status, StatusCode::OK, "{corpo}");
     assert!(corpo.get("endereco").is_none());
     assert!(
@@ -73,7 +73,7 @@ async fn maquina_sem_tag_instala_o_app_mas_avisa_e_nao_publica() {
 async fn tailscale_fora_do_ar_nao_derruba_a_instalacao() {
     let b = comum::bancada();
     // Sem resposta combinada: o status vem vazio, como um Tailscale desligado.
-    let (status, corpo) = b.post("/apps/escuta/instalar").await;
+    let (status, corpo) = b.post("/apps/vaultwarden/instalar").await;
     assert_eq!(status, StatusCode::OK, "{corpo}");
     assert!(corpo.get("endereco").is_none());
     assert!(corpo["aviso"].is_string(), "{corpo}");
@@ -84,8 +84,8 @@ async fn serve_recusado_vira_aviso_com_o_motivo() {
     let b = comum::bancada();
     b.executor
         .responder("tailscale status --json", STATUS_COM_TAG);
-    b.executor.falhar_quando("--service=svc:escuta");
-    let (status, corpo) = b.post("/apps/escuta/instalar").await;
+    b.executor.falhar_quando("--service=svc:vaultwarden");
+    let (status, corpo) = b.post("/apps/vaultwarden/instalar").await;
     assert_eq!(status, StatusCode::OK, "{corpo}");
     assert_eq!(
         corpo["aviso"],
@@ -116,8 +116,8 @@ async fn remover_retira_o_endereco_antes_de_derrubar() {
 #[tokio::test]
 async fn remover_app_sem_endereco_nao_mexe_no_tailscale() {
     let b = comum::bancada();
-    b.post("/apps/escuta/instalar").await; // sem Tailscale: sem endereço
-    b.post("/apps/escuta/remover").await;
+    b.post("/apps/vaultwarden/instalar").await; // sem Tailscale: sem endereço
+    b.post("/apps/vaultwarden/remover").await;
     assert!(
         !b.executor
             .historico()
@@ -132,11 +132,11 @@ async fn estado_antigo_sem_endereco_continua_legivel() {
     let b = comum::bancada();
     std::fs::write(
         b.dados.path().join("estado.json"),
-        r#"{"formato":1,"apps":{"escuta":{"versao":"0.1.0"}}}"#,
+        r#"{"formato":1,"apps":{"vaultwarden":{"versao":"0.1.0"}}}"#,
     )
     .unwrap();
     let (_, lista) = b.get("/apps").await;
-    assert_eq!(lista[0]["id"], "escuta");
+    assert_eq!(lista[0]["id"], "vaultwarden");
     assert!(lista[0].get("endereco").is_none());
 }
 

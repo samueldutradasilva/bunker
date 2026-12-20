@@ -48,6 +48,8 @@ enum ComandoApps {
     /// Atualiza um app para a versão do catálogo. Se falhar, ele volta
     /// para a versão anterior.
     Atualizar { id: String },
+    /// Mostra as senhas e chaves que o Bunker gerou para o app.
+    Segredo { id: String },
     /// Mostra o log de um app.
     Logs {
         id: String,
@@ -107,6 +109,16 @@ async fn main() -> ExitCode {
                 .await
                 .map(|app| println!("{} atualizado para {}.", app.id, app.versao))
         }
+        Comando::Apps {
+            comando: Some(ComandoApps::Segredo { id }),
+        } => cliente.segredos(&id).await.map(|segredos| {
+            if segredos.is_empty() {
+                println!("{id} não tem segredos gerados pelo Bunker.");
+            }
+            for (nome, valor) in segredos {
+                println!("{nome}={valor}");
+            }
+        }),
         Comando::Apps {
             comando: Some(ComandoApps::Logs { id, linhas, seguir }),
         } => {

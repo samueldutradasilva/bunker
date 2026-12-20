@@ -40,6 +40,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/apps/{id}/remover", post(remover))
         .route("/apps/{id}/logs", get(logs))
         .route("/apps/{id}/atualizar", post(atualizar))
+        .route("/apps/{id}/segredos", get(segredos))
         .route("/apps/{id}/iniciar", post(iniciar))
         .route("/apps/{id}/parar", post(parar))
         .route("/apps/{id}/reiniciar", post(reiniciar))
@@ -153,6 +154,15 @@ async fn logs(
         let linhas = estado.gerenciador.logs(&id, n).await?;
         Ok(Json(api::Logs { linhas }).into_response())
     }
+}
+
+/// `GET /apps/{id}/segredos`: os valores gerados para o app. Só pela API
+/// local (127.0.0.1); nunca vão para log.
+async fn segredos(
+    State(estado): State<Estado>,
+    Path(id): Path<String>,
+) -> Result<Json<std::collections::BTreeMap<String, String>>, ErroApi> {
+    Ok(Json(estado.gerenciador.segredos(&id).await?))
 }
 
 async fn atualizar(
