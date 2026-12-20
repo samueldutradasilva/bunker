@@ -12,3 +12,4 @@
 | 0008 | Testes com Docker real na VM do Umbrel, por runner próprio | usuário | 2026-12-17 | aceita | — |
 | 0009 | Atualizar sempre sobe o app, mesmo parado pelo dono | agente, aprovado pelo usuário | 2026-12-20 | aceita | — |
 | 0010 | bunkerd com usuário próprio + CAP_CHOWN; dono dos dados e segredos no manifesto | usuário | 2026-12-20 | aceita | — |
+| 0011 | Operador do Tailscale na VM é o serviço `bunker`; teste real do Tailscale sai do CI | usuário | 2026-12-20 | aceita | — |

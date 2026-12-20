@@ -22,7 +22,7 @@ sudo bash scripts/preparar-vm.sh
 
 ## 2b. Endereços dos apps (uma vez)
 
-1. Na VM: `sudo tailscale set --operator=bunker-ci` (deixa os testes publicarem Services).
+1. Na VM, o operador do Tailscale é o usuário `bunker` do serviço; `scripts/instalar-bunker.sh` faz `tailscale set --operator=bunker` (decisão 0011). Até a T09 era o `bunker-ci`, para o teste `tailscale_real`, que agora só roda à mão.
 2. Em https://login.tailscale.com/admin/services, defina os Services (porta `tcp:443`): `whoami`, `escuta`, `vaultwarden`, `home-assistant`.
 3. Na política (JSON editor), aprovação automática e regra de acesso:
 

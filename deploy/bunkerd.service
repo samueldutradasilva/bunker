@@ -1,0 +1,50 @@
+# Serviço do bunkerd (decisões 0010 e 0011).
+#
+# Roda como o usuário "bunker" (grupo docker, operador do Tailscale) e só
+# recebe uma permissão de root: CAP_CHOWN, para passar as pastas de dados
+# ao usuário com que cada contêiner grava (dono_dos_dados no manifesto).
+#
+# Instalado por scripts/instalar-bunker.sh em /etc/systemd/system/.
+
+[Unit]
+Description=Bunker: gerenciador de apps do servidor doméstico
+Documentation=https://github.com/samueldutradasilva/bunker
+Wants=network-online.target docker.service tailscaled.service
+After=network-online.target docker.service tailscaled.service
+
+[Service]
+Type=simple
+User=bunker
+Group=bunker
+SupplementaryGroups=docker
+ExecStart=/usr/local/bin/bunkerd --catalogo /usr/local/share/bunker/catalogo --dados /var/lib/bunker
+Restart=on-failure
+RestartSec=5
+
+# Estado, dados dos apps e login do Docker (ghcr.io) ficam em /var/lib/bunker.
+StateDirectory=bunker
+StateDirectoryMode=0750
+Environment=HOME=/var/lib/bunker
+Environment=DOCKER_CONFIG=/var/lib/bunker/.docker
+
+# Só CAP_CHOWN; nada de virar root de novo.
+CapabilityBoundingSet=CAP_CHOWN
+AmbientCapabilities=CAP_CHOWN
+NoNewPrivileges=yes
+
+# O resto do sistema fica só para leitura. O docker.sock e o socket do
+# Tailscale continuam acessíveis: conectar a um socket não é escrita no disco.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

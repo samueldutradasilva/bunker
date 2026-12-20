@@ -127,6 +127,41 @@ impl Gerenciador {
     }
 
     /// Apps instalados, segundo o arquivo de estado.
+    /// Apaga o aviso "aguardando o Tailscale" dos apps cuja aprovação já
+    /// chegou. Sem isso, o aviso gravado na instalação ficava para sempre.
+    /// Só consulta o Tailscale se algum app com endereço tem aviso.
+    pub async fn revisar_avisos(&self) -> Result<(), ErroApp> {
+        let pendentes: Vec<String> = self
+            .instalados()
+            .await?
+            .apps
+            .into_iter()
+            .filter(|(_, a)| a.endereco.is_some() && a.aviso.is_some())
+            .map(|(id, _)| id)
+            .collect();
+        if pendentes.is_empty() {
+            return Ok(());
+        }
+        let Ok(situacao) = self.tailscale.situacao().await else {
+            return Ok(());
+        };
+        let aprovados: Vec<String> = pendentes
+            .into_iter()
+            .filter(|id| situacao.services_aprovados.contains(&format!("svc:{id}")))
+            .collect();
+        if aprovados.is_empty() {
+            return Ok(());
+        }
+        self.alterar_estado(|e| {
+            for id in &aprovados {
+                if let Some(app) = e.apps.get_mut(id) {
+                    app.aviso = None;
+                }
+            }
+        })
+        .await
+    }
+
     pub async fn instalados(&self) -> Result<ArquivoDeEstado, ErroApp> {
         let _t = self.trava_do_estado.lock().await;
         ArquivoDeEstado::ler(&self.pastas.arquivo_de_estado()).map_err(ErroApp::Estado)

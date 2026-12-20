@@ -41,5 +41,5 @@ jobs:
         run: bash scripts/sonda-tailscale.sh
       - name: Testes com Docker de verdade
         run: cargo test -p bunkerd --test docker_real -- --ignored --test-threads=1
-      - name: Endereço HTTPS com Tailscale de verdade
-        run: cargo test -p bunkerd --test tailscale_real -- --ignored --nocapture
+      # O teste do Tailscale de verdade (tailscale_real) não roda mais aqui:
+      # o operador do Tailscale na VM é o serviço "bunker" (decisão 0011).

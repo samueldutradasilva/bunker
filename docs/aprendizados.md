@@ -38,3 +38,13 @@ Na T07, o `tailscale_real` falhou uma vez porque o `service-host` não apareceu 
 
 ## `Path::starts_with` não protege contra `..` (2026-12-20)
 `Path::new("/raiz/apps/../../etc").starts_with("/raiz")` é `true`: a comparação é por componentes de texto, sem resolver `..`. E `Path::components` some com o `.` do meio (`apps/./x` vira `apps/x`). Para apagar com segurança: caminho relativo, só componentes `Normal`, e `symlink_metadata` em cada pasta do caminho. Coberto em `apps/pastas.rs` (testes) e `tests/remover_e_permissoes.rs`.
+
+## Testar só como root esconde permissões (2026-12-20)
+Na T09a, os testes passavam aqui (root) e quebravam no CI (usuário comum): instalar o Escuta precisa de `CAP_CHOWN`, que root sempre tem. Um teste até travou, esperando um comando do Docker que nunca vinha. Antes de abrir PR que mexe com dono ou permissão de arquivo, rodar todos os binários de teste como usuário comum:
+`cargo test --no-run --message-format=json` lista os executáveis; cada um roda com `setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp TMPDIR=/tmp <executável>`, a partir da pasta do crate.
+
+## Troca em massa com sed muda constantes de teste (2026-12-20)
+O `sed s/escuta/vaultwarden/g` nos testes também reescreveu uma constante que listava dois Services (`svc:vaultwarden` e `svc:escuta`), deixando o mesmo nome duas vezes. Os testes seguiram verdes, então o erro passou. Depois de uma troca em massa, ler o diff procurando constantes e textos com mais de um nome.
+
+## Tailscale tem um operador só (2026-12-20)
+`tailscale set --operator=<usuário>` aceita um único usuário. Na VM de testes, ou o runner ou o serviço publica endereços; decisão 0011.
