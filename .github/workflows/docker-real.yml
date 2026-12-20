@@ -1,10 +1,13 @@
 name: Docker real (VM de testes)
 
 # Roda na VM de testes do dono, por um runner próprio (self-hosted).
-# Só dispara à mão (pela aba Actions ou pela API, por quem tem acesso de
-# escrita). Nunca por pull_request: num repositório público, isso deixaria
-# qualquer pessoa rodar código na máquina de casa.
+# Dispara em push nas branches de trabalho deste repositório (só quem tem
+# acesso de escrita consegue) ou à mão. Nunca por pull_request: num
+# repositório público, isso deixaria qualquer pessoa rodar código na
+# máquina de casa.
 on:
+  push:
+    branches: ["feat/**", "fix/**"]
   workflow_dispatch:
 
 permissions:

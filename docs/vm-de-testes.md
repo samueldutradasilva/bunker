@@ -2,7 +2,7 @@
 
 Os testes com Docker de verdade (`crates/bunkerd/tests/docker_real.rs`) rodam numa VM dedicada ao Bunker, por um runner próprio do GitHub Actions. O runner só faz conexões de saída para o GitHub: nenhuma porta da casa é aberta.
 
-**Segurança.** O repositório é público. O workflow `Docker real (VM de testes)` só roda quando é disparado à mão, por quem tem acesso de escrita, e nunca por pull request. A VM é só do Bunker: o usuário `bunker-ci` está no grupo `docker`, o que equivale a ser root na VM.
+**Segurança.** O repositório é público. O workflow `Docker real (VM de testes)` roda em push nas branches `feat/**` e `fix/**` (só quem tem acesso de escrita consegue) ou à mão, e nunca por pull request. A VM é só do Bunker: o usuário `bunker-ci` está no grupo `docker`, o que equivale a ser root na VM.
 
 ## 1. Preparar a VM (uma vez)
 
@@ -26,16 +26,17 @@ sudo bash scripts/preparar-vm.sh
 2. Na VM, entre como o usuário do runner: `sudo -iu bunker-ci`
 3. Rode os comandos da página do GitHub, na ordem (download, conferência do checksum, `config.sh` com o token).
    No `config.sh`, quando perguntar os rótulos (labels), responda `bunker-vm`. O nome pode ser `bunker-vm`.
-4. Saia (`exit`) e instale como serviço, para ligar sozinho com a VM:
+   Não rode o `./run.sh` que a página sugere: ele prende o terminal.
+4. Saia (`exit`, sozinho, antes de colar o próximo comando) e instale como serviço, para ligar sozinho com a VM. A pasta pessoal do `bunker-ci` é fechada para outros usuários, então tudo vai num único `sudo`:
 
    ```sh
-   cd /home/bunker-ci/actions-runner
-   sudo ./svc.sh install bunker-ci
-   sudo ./svc.sh start
+   sudo bash -c 'cd /home/bunker-ci/actions-runner && ./svc.sh install bunker-ci && ./svc.sh start && ./svc.sh status'
    ```
+
+   O final deve mostrar `active (running)`.
 
 O token do passo 3 vale por uma hora e só serve para registrar. Não precisa guardá-lo.
 
 ## Conferir
 
-Em Settings → Actions → Runners, o `bunker-vm` aparece como **Idle**. Para rodar os testes: aba Actions → `Docker real (VM de testes)` → Run workflow, escolhendo a branch.
+Em Settings → Actions → Runners, o `bunker-vm` aparece como **Idle**. Os testes rodam sozinhos a cada push numa branch `feat/**` ou `fix/**`; para rodar de novo, aba Actions → `Docker real (VM de testes)` → Run workflow.

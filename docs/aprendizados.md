@@ -11,3 +11,6 @@ Com `.:/x`, um app grava um `.env` na pasta do projeto, e o `docker compose` lê
 
 ## `sudo -i` quebra comandos de várias linhas (2026-12-19)
 `sudo -iu usuario bash -c '<várias linhas>'` junta as linhas antes de passar ao shell de login, e um `if` vira erro de sintaxe ("unexpected end of file"). Aconteceu na primeira execução do `scripts/preparar-vm.sh` na VM. Usar `sudo -u usuario -H bash -c '<uma linha>'`.
+
+## Pasta pessoal fechada no Ubuntu recente (2026-12-19)
+Na VM, `cd /home/bunker-ci/...` com o usuário do dono deu "Permission denied": a pasta pessoal de cada usuário é fechada para os outros. `sudo cd` não existe; usar `sudo bash -c 'cd ... && ...'`. Também: colar `exit` junto com outros comandos faz o shell que está fechando engolir as linhas seguintes.
