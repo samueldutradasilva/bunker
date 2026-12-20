@@ -105,3 +105,9 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 - O endereço HTTPS não derruba a instalação: sem tag, sem Tailscale ou com o `serve` recusado, o app instala e o estado traz `aviso`.
 - "Aguardando Tailscale" = a máquina não aparece em `CapMap."service-host"` para `svc:<id>` depois de 5 conferências (2 s entre elas); o endereço é gravado e o aviso diz o que fazer no painel.
 - Remover retira o endereço (`tailscale serve clear svc:<id>`) antes de derrubar os contêineres.
+
+## Atualização 2026-12-20 (T07)
+- `GET /apps` traz `versao_disponivel` quando a versão do catálogo é diferente da instalada; `bunker apps` mostra "⬆ versão X disponível".
+- `POST /apps/{id}/atualizar` (CLI `bunker apps atualizar <id>`): grava o compose novo, `pull`, `up -d --remove-orphans`, publica o endereço HTTPS e grava a versão. Limpa a marca de "parado pelo dono": atualizar sobe o app.
+- Se `pull` ou `up` falham, o compose anterior volta e sobe de novo: erro 502 "a atualização falhou e o app continua na versão X". Se a volta também falha, 502 dizendo que o app pode estar parado. Mesma versão do catálogo: 409.
+- Os dados (`<raiz>/apps/<id>`) nunca são tocados pela atualização.

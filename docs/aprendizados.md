@@ -26,3 +26,9 @@ O "tempo esgotado" no celular tinha uma causa boba: o `docker run` do usuário f
 
 ## Ideia para o marco 2: identidade pelo Tailscale (2026-12-20)
 O `tailscale serve` manda ao app os cabeçalhos `Tailscale-User-Login` e `Tailscale-User-Name` de quem acessou. O login da interface do Bunker pode se apoiar nisso. Avaliar na spec do marco 2 (só vale atrás do serve; nunca confiar no cabeçalho vindo de outro caminho).
+
+## Teste falso que finge cobrir o caso (2026-12-20)
+Na T07, um teste chamou `falhar_quando` duas vezes achando que eram dois gatilhos; a segunda substituiu a primeira, todos os `up` falharam (inclusive o da volta) e o teste passou mesmo assim. Isso escondeu um defeito real: a mensagem prometia "o app continua na versão anterior" quando a volta também falhava. Agora há `falhar_uma_vez` e um teste para a volta que falha. Regra: todo teste de "volta" afirma que o comando da volta rodou e deu certo, não só o resultado final.
+
+## Mutação que não compila não conta (2026-12-20)
+Ao quebrar o código de propósito para ver o teste falhar, uma mutação com chave desbalanceada dá "0 testes vermelhos" porque nada compilou. Conferir que a mutação compila antes de concluir que o teste não morde.
