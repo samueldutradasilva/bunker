@@ -1,0 +1,200 @@
+//! A interface web: outra porta, com login (spec `interface-web`).
+//!
+//! A API local (`rotas`, sem login) continua como está, para a CLI. Esta
+//! porta também só escuta em loopback: quem a leva para fora, com HTTPS, é
+//! o Tailscale. Só as rotas listadas aqui existem para a interface; rota
+//! nova na API local não aparece aqui sozinha.
+
+pub mod acesso;
+
+use crate::Estado;
+use acesso::{Acesso, Recusa};
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use bunker_core::api;
+use std::path::Path;
+use std::sync::Arc;
+
+/// `__Host-`: o navegador só aceita com HTTPS, sem domínio e para o site
+/// inteiro, então outro endereço do tailnet não consegue plantar um igual.
+pub const COOKIE: &str = "__Host-bunker";
+
+/// Cada arquivo que a interface serve, e com que tipo. Nada além destes sai
+/// do disco, então não há caminho para manipular.
+const ARQUIVOS: [(&str, &str, &str); 5] = [
+    ("/", "index.html", "text/html; charset=utf-8"),
+    ("/estilo.css", "estilo.css", "text/css; charset=utf-8"),
+    ("/inicio.js", "inicio.js", "text/javascript; charset=utf-8"),
+    (
+        "/interface.js",
+        "interface.js",
+        "text/javascript; charset=utf-8",
+    ),
+    (
+        "/interface_bg.wasm",
+        "interface_bg.wasm",
+        "application/wasm",
+    ),
+];
+
+/// Os arquivos da interface, lidos uma vez ao ligar.
+#[derive(Clone)]
+pub struct Arquivos(Arc<Vec<(&'static str, &'static str, axum::body::Bytes)>>);
+
+impl Arquivos {
+    pub fn carregar(pasta: &Path) -> std::io::Result<Self> {
+        let mut lidos = Vec::new();
+        for (rota, nome, tipo) in ARQUIVOS {
+            let bytes = std::fs::read(pasta.join(nome))
+                .map_err(|e| std::io::Error::new(e.kind(), format!("{nome}: {e}")))?;
+            lidos.push((rota, tipo, bytes.into()));
+        }
+        Ok(Self(Arc::new(lidos)))
+    }
+}
+
+#[derive(Clone)]
+struct Web {
+    acesso: Arc<Acesso>,
+}
+
+pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos) -> Router {
+    let web = Web { acesso };
+    let com_login = Router::new()
+        .route("/versao", get(crate::versao))
+        .route("/apps", get(crate::instalados))
+        .route("/apps/{id}/iniciar", post(crate::iniciar))
+        .route("/apps/{id}/parar", post(crate::parar))
+        .route("/apps/{id}/reiniciar", post(crate::reiniciar))
+        .with_state(estado)
+        .merge(
+            Router::new()
+                .route("/sair", post(sair))
+                .with_state(web.clone()),
+        )
+        // O que não existe também pede login: não conta a ninguém o que há aqui.
+        .fallback(async || erro(StatusCode::NOT_FOUND, "não encontrado"))
+        .layer(middleware::from_fn_with_state(web.clone(), exigir_sessao));
+    let mut rotas = Router::new()
+        .route("/api/entrar", post(entrar))
+        .with_state(web)
+        .nest("/api", com_login);
+    for (rota, tipo, bytes) in arquivos.0.iter() {
+        let (tipo, bytes) = (*tipo, bytes.clone());
+        rotas = rotas.route(
+            rota,
+            get(async move || ([(header::CONTENT_TYPE, tipo)], bytes)),
+        );
+    }
+    rotas
+        .layer(axum::extract::DefaultBodyLimit::max(4 * 1024))
+        .layer(middleware::from_fn(so_da_propria_pagina))
+        .layer(middleware::from_fn(cabecalhos))
+}
+
+fn erro(status: StatusCode, texto: &str) -> Response {
+    (status, Json(api::Erro { erro: texto.into() })).into_response()
+}
+
+/// Pedido que muda algo tem de vir da própria página. O cookie já é
+/// `SameSite=Strict`; esta é a segunda trava, porque para o navegador os
+/// outros apps do mesmo tailnet podem contar como "mesmo site".
+async fn so_da_propria_pagina(pedido: Request, proximo: Next) -> Response {
+    if !matches!(*pedido.method(), Method::GET | Method::HEAD) && !mesma_origem(pedido.headers()) {
+        return erro(StatusCode::FORBIDDEN, "pedido de outra página recusado");
+    }
+    proximo.run(pedido).await
+}
+
+fn mesma_origem(cabecalhos: &HeaderMap) -> bool {
+    let texto = |nome: HeaderName| cabecalhos.get(nome).and_then(|v| v.to_str().ok());
+    let (Some(origem), Some(destino)) = (texto(header::ORIGIN), texto(header::HOST)) else {
+        return false;
+    };
+    origem
+        .strip_prefix("https://")
+        .or_else(|| origem.strip_prefix("http://"))
+        .is_some_and(|o| o.eq_ignore_ascii_case(destino))
+}
+
+async fn cabecalhos(pedido: Request, proximo: Next) -> Response {
+    let mut resposta = proximo.run(pedido).await;
+    let h = resposta.headers_mut();
+    for (nome, valor) in [
+        // Sem script embutido nem de fora. `wasm-unsafe-eval` só libera WebAssembly.
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; \
+             img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+        ),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::CACHE_CONTROL, "no-store"),
+    ] {
+        h.insert(nome, HeaderValue::from_static(valor));
+    }
+    resposta
+}
+
+fn codigo_da_sessao(cabecalhos: &HeaderMap) -> Option<&str> {
+    cabecalhos
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+}
+
+async fn exigir_sessao(State(web): State<Web>, pedido: Request, proximo: Next) -> Response {
+    match codigo_da_sessao(pedido.headers()) {
+        Some(codigo) if web.acesso.sessao_vale(codigo) => proximo.run(pedido).await,
+        _ => erro(StatusCode::UNAUTHORIZED, "entre de novo"),
+    }
+}
+
+fn cookie(valor: &str, segundos: u32) -> [(HeaderName, String); 1] {
+    [(
+        header::SET_COOKIE,
+        format!("{COOKIE}={valor}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={segundos}"),
+    )]
+}
+
+async fn entrar(State(web): State<Web>, Json(pedido): Json<api::Entrada>) -> Response {
+    match web.acesso.entrar(pedido.senha).await {
+        Ok(Ok(codigo)) => {
+            tracing::info!("interface: o dono entrou");
+            (StatusCode::NO_CONTENT, cookie(&codigo, 24 * 3600)).into_response()
+        }
+        Ok(Err(Recusa::SenhaErrada)) => {
+            tracing::warn!("interface: senha errada");
+            erro(StatusCode::UNAUTHORIZED, "senha errada")
+        }
+        Ok(Err(Recusa::MuitasTentativas)) => erro(
+            StatusCode::TOO_MANY_REQUESTS,
+            "muitas tentativas; espere 1 minuto",
+        ),
+        Ok(Err(Recusa::SemSenha)) => erro(
+            StatusCode::CONFLICT,
+            "a interface ainda não tem senha; no servidor, rode: sudo -u bunker bunkerd senha",
+        ),
+        Err(e) => {
+            tracing::error!("interface: falha ao entrar: {e}");
+            erro(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "não consegui conferir a senha",
+            )
+        }
+    }
+}
+
+async fn sair(State(web): State<Web>, cabecalhos: HeaderMap) -> Response {
+    if let Some(codigo) = codigo_da_sessao(&cabecalhos) {
+        web.acesso.sair(codigo);
+    }
+    (StatusCode::NO_CONTENT, cookie("", 0)).into_response()
+}

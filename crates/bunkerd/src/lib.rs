@@ -5,6 +5,7 @@
 //! portas de verdade.
 
 pub mod apps;
+pub mod web;
 
 use apps::{ErroApp, Gerenciador};
 use axum::extract::{Path, State};

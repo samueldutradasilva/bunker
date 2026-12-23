@@ -17,7 +17,7 @@ Type=simple
 User=bunker
 Group=bunker
 SupplementaryGroups=docker
-ExecStart=/usr/local/bin/bunkerd --catalogo /usr/local/share/bunker/catalogo --dados /var/lib/bunker
+ExecStart=/usr/local/bin/bunkerd --catalogo /usr/local/share/bunker/catalogo --interface /usr/local/share/bunker/interface --dados /var/lib/bunker
 Restart=on-failure
 RestartSec=5
 

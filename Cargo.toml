@@ -3,6 +3,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/bunker-core", "crates/bunkerd", "crates/bunker"]
+# A interface compila para WebAssembly, com outro alvo: é um pacote à parte.
+exclude = ["interface"]
 
 [workspace.package]
 version = "0.1.0"

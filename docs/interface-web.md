@@ -1,0 +1,22 @@
+# Interface web
+
+O `bunkerd` atende a interface em `127.0.0.1:7172`. Quem a leva ao celular, com HTTPS, é o Tailscale. Ela não abre pelo IP da rede local: sem HTTPS, a senha passaria aberta no Wi-Fi.
+
+## Primeira vez, no servidor
+
+1. Defina a senha, com 12 caracteres ou mais:
+   ```
+   sudo -u bunker bunkerd --dados /var/lib/bunker senha
+   ```
+2. No painel do Tailscale, crie o Service `svc:bunker` e autorize a máquina, como nos apps (`docs/vm-de-testes.md`).
+3. Publique:
+   ```
+   sudo -u bunker tailscale serve --service=svc:bunker --https=443 127.0.0.1:7172
+   ```
+4. Abra `https://bunker.<seu-tailnet>.ts.net` uma vez e espere até um minuto. O limite é de 5 certificados por semana para o mesmo nome (`docs/aprendizados.md`).
+
+Esqueceu a senha? Repita o passo 1. Isso também encerra as sessões abertas.
+
+## O que dá para fazer hoje
+
+Ver os apps instalados, iniciar, parar e reiniciar. Instalar, atualizar, remover e ver segredos continuam só na linha de comando.

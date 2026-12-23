@@ -38,3 +38,37 @@ jobs:
           tool: cargo-audit
       - name: Vulnerabilidades conhecidas (RustSec)
         run: cargo audit --deny warnings
+      - name: Vulnerabilidades conhecidas na interface
+        run: cargo audit --deny warnings --file interface/Cargo.lock
+
+  interface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            .
+            interface
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: Formatação e lint
+        working-directory: interface
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+      - name: Compila e confere o tamanho
+        run: scripts/compilar-interface.sh
+      - name: No navegador, com Docker de mentira
+        run: |
+          pip install --quiet playwright==1.66.1
+          cargo build --locked -p bunkerd --example interface_de_mentira
+          python3 tests-navegador/interface.py
+        env:
+          CHROME: /usr/bin/google-chrome

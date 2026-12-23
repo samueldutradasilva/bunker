@@ -1,0 +1,354 @@
+//! A porta da interface: login, sessões e o que fica de fora dela.
+
+mod comum;
+
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use bunkerd::web::acesso::{Acesso, arquivo_de_acesso, definir_senha};
+use bunkerd::web::{Arquivos, COOKIE, rotas_web};
+use http_body_util::BodyExt;
+use std::sync::Arc;
+use std::time::Duration;
+use tower::ServiceExt;
+
+const SENHA: &str = "senha sintética de teste";
+const NOMES: [&str; 5] = [
+    "index.html",
+    "estilo.css",
+    "inicio.js",
+    "interface.js",
+    "interface_bg.wasm",
+];
+
+struct Web {
+    bancada: comum::Bancada,
+    acesso: Arc<Acesso>,
+    rotas: axum::Router,
+}
+
+struct Resposta {
+    status: StatusCode,
+    cabecalhos: axum::http::HeaderMap,
+    corpo: String,
+}
+
+fn web() -> Web {
+    let bancada = comum::bancada_de_teste();
+    let pasta = tempfile::tempdir().unwrap();
+    for nome in NOMES {
+        std::fs::write(pasta.path().join(nome), nome).unwrap();
+    }
+    definir_senha(&arquivo_de_acesso(bancada.dados.path()), SENHA).unwrap();
+    let acesso = Arc::new(Acesso::new(bancada.dados.path()));
+    let rotas = rotas_web(
+        bancada.estado.clone(),
+        acesso.clone(),
+        Arquivos::carregar(pasta.path()).unwrap(),
+    );
+    Web {
+        bancada,
+        acesso,
+        rotas,
+    }
+}
+
+impl Web {
+    async fn pedir(
+        &self,
+        metodo: Method,
+        caminho: &str,
+        cookie: Option<&str>,
+        corpo: &str,
+    ) -> Resposta {
+        self.pedir_de(
+            metodo,
+            caminho,
+            cookie,
+            corpo,
+            Some("https://bunker.exemplo.ts.net"),
+        )
+        .await
+    }
+
+    async fn pedir_de(
+        &self,
+        metodo: Method,
+        caminho: &str,
+        cookie: Option<&str>,
+        corpo: &str,
+        origem: Option<&str>,
+    ) -> Resposta {
+        let mut p = Request::builder()
+            .method(metodo)
+            .uri(caminho)
+            .header("host", "bunker.exemplo.ts.net");
+        if let Some(o) = origem {
+            p = p.header("origin", o);
+        }
+        if let Some(c) = cookie {
+            p = p.header("cookie", format!("outro=1; {COOKIE}={c}"));
+        }
+        if !corpo.is_empty() {
+            p = p.header("content-type", "application/json");
+        }
+        let r = self
+            .rotas
+            .clone()
+            .oneshot(p.body(Body::from(corpo.to_string())).unwrap())
+            .await
+            .unwrap();
+        let (partes, corpo) = r.into_parts();
+        let corpo = corpo.collect().await.unwrap().to_bytes();
+        Resposta {
+            status: partes.status,
+            cabecalhos: partes.headers,
+            corpo: String::from_utf8_lossy(&corpo).into(),
+        }
+    }
+
+    async fn tentar(&self, senha: &str) -> Resposta {
+        self.pedir(
+            Method::POST,
+            "/api/entrar",
+            None,
+            &serde_json::json!({ "senha": senha }).to_string(),
+        )
+        .await
+    }
+
+    async fn entrar(&self) -> String {
+        let r = self.tentar(SENHA).await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.corpo);
+        let c = r.cabecalhos["set-cookie"].to_str().unwrap().to_string();
+        for parte in ["; Secure", "; HttpOnly", "; SameSite=Strict", "; Path=/;"] {
+            assert!(c.contains(parte), "{c}");
+        }
+        assert!(!c.contains("Domain"));
+        c.split(';')
+            .next()
+            .unwrap()
+            .split_once('=')
+            .unwrap()
+            .1
+            .to_string()
+    }
+
+    async fn apps(&self, cookie: Option<&str>) -> StatusCode {
+        self.pedir(Method::GET, "/api/apps", cookie, "")
+            .await
+            .status
+    }
+}
+
+#[tokio::test]
+async fn sem_sessao_nada_da_api_responde() {
+    let w = web();
+    w.bancada.post("/apps/whoami/instalar").await;
+    let antes = w.bancada.executor.historico().len();
+    for (metodo, caminho) in [
+        (Method::GET, "/api/apps"),
+        (Method::GET, "/api/versao"),
+        (Method::POST, "/api/apps/whoami/parar"),
+        (Method::POST, "/api/apps/whoami/iniciar"),
+        (Method::POST, "/api/apps/whoami/reiniciar"),
+        (Method::POST, "/api/sair"),
+        (Method::GET, "/api/nao-existe"),
+    ] {
+        for cookie in [None, Some(""), Some("inventado")] {
+            let r = w.pedir(metodo.clone(), caminho, cookie, "").await;
+            assert_eq!(
+                r.status,
+                StatusCode::UNAUTHORIZED,
+                "{metodo} {caminho} {cookie:?}"
+            );
+            assert_eq!(r.corpo, r#"{"erro":"entre de novo"}"#);
+        }
+    }
+    assert_eq!(
+        w.bancada.executor.historico().len(),
+        antes,
+        "nenhum comando rodou"
+    );
+    // Controle: com sessão, a mesma ação roda.
+    let c = w.entrar().await;
+    assert_eq!(w.apps(Some(&c)).await, StatusCode::OK);
+    let r = w
+        .pedir(Method::POST, "/api/apps/whoami/parar", Some(&c), "")
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.corpo);
+    assert!(w.bancada.executor.historico().len() > antes);
+}
+
+#[tokio::test]
+async fn segredos_e_remover_nao_existem_nem_para_quem_entrou() {
+    let w = web();
+    w.bancada.post("/apps/segredo/instalar").await;
+    assert_eq!(
+        w.bancada.get("/apps/segredo/segredos").await.0,
+        StatusCode::OK,
+        "controle: a API local tem"
+    );
+    let c = w.entrar().await;
+    for (metodo, caminho) in [
+        (Method::GET, "/api/apps/segredo/segredos"),
+        (Method::POST, "/api/apps/segredo/remover?apagar_dados=true"),
+        (Method::POST, "/api/apps/segredo/instalar"),
+        (Method::GET, "/apps"),
+        (Method::GET, "/apps/segredo/segredos"),
+        (Method::GET, "/../acesso.json"),
+        (Method::GET, "/acesso.json"),
+    ] {
+        let r = w.pedir(metodo.clone(), caminho, Some(&c), "").await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{metodo} {caminho}");
+    }
+}
+
+#[tokio::test]
+async fn pedido_de_outra_pagina_e_recusado_mesmo_com_sessao() {
+    let w = web();
+    w.bancada.post("/apps/whoami/instalar").await;
+    let c = w.entrar().await;
+    let antes = w.bancada.executor.historico().len();
+    for origem in [
+        None,
+        Some("null"),
+        Some("https://vaultwarden.exemplo.ts.net"),
+        Some("https://bunker.exemplo.ts.net.mau.test"),
+        Some("https://bunker.exemplo.ts.net:8443"),
+    ] {
+        for caminho in ["/api/apps/whoami/parar", "/api/entrar", "/api/sair"] {
+            let r = w
+                .pedir_de(Method::POST, caminho, Some(&c), "", origem)
+                .await;
+            assert_eq!(r.status, StatusCode::FORBIDDEN, "{origem:?} {caminho}");
+        }
+    }
+    assert_eq!(w.bancada.executor.historico().len(), antes);
+    assert_eq!(
+        w.apps(Some(&c)).await,
+        StatusCode::OK,
+        "controle: a sessão segue valendo"
+    );
+}
+
+#[tokio::test]
+async fn sair_vencer_e_trocar_a_senha_encerram_a_sessao() {
+    let w = web();
+    let (a, b) = (w.entrar().await, w.entrar().await);
+    let r = w.pedir(Method::POST, "/api/sair", Some(&a), "").await;
+    assert!(
+        r.cabecalhos["set-cookie"]
+            .to_str()
+            .unwrap()
+            .contains("Max-Age=0")
+    );
+    assert_eq!(w.apps(Some(&a)).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        w.apps(Some(&b)).await,
+        StatusCode::OK,
+        "sair de um aparelho não sai do outro"
+    );
+
+    definir_senha(
+        &arquivo_de_acesso(w.bancada.dados.path()),
+        "outra senha sintética",
+    )
+    .unwrap();
+    assert_eq!(w.apps(Some(&b)).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(w.tentar(SENHA).await.status, StatusCode::UNAUTHORIZED);
+
+    definir_senha(&arquivo_de_acesso(w.bancada.dados.path()), SENHA).unwrap();
+    let c = w.entrar().await;
+    w.acesso.adiantar(Duration::from_secs(23 * 3600));
+    assert_eq!(w.apps(Some(&c)).await, StatusCode::OK);
+    w.acesso.adiantar(Duration::from_secs(3601));
+    assert_eq!(w.apps(Some(&c)).await, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn cinco_erros_juntos_pausam_ate_a_senha_certa() {
+    let w = web();
+    let rs = futures_util::future::join_all((0..12).map(|i| w.tentar_n(i))).await;
+    let com = |s: StatusCode| rs.iter().filter(|r| **r == s).count();
+    assert_eq!(com(StatusCode::UNAUTHORIZED), 5, "{rs:?}");
+    assert_eq!(com(StatusCode::TOO_MANY_REQUESTS), 7, "{rs:?}");
+    assert_eq!(w.tentar(SENHA).await.status, StatusCode::TOO_MANY_REQUESTS);
+    w.acesso.adiantar(Duration::from_secs(61));
+    assert_eq!(w.tentar(SENHA).await.status, StatusCode::NO_CONTENT);
+}
+
+impl Web {
+    async fn tentar_n(&self, n: usize) -> StatusCode {
+        self.tentar(&format!("senha errada {n}")).await.status
+    }
+}
+
+#[tokio::test]
+async fn sem_senha_definida_ou_com_arquivo_estragado_ninguem_entra() {
+    let w = web();
+    let c = w.entrar().await;
+    let arquivo = arquivo_de_acesso(w.bancada.dados.path());
+    for estrago in ["", "{", r#"{"formato":1,"senha":""}"#] {
+        std::fs::write(&arquivo, estrago).unwrap();
+        assert_eq!(w.apps(Some(&c)).await, StatusCode::UNAUTHORIZED);
+        assert_ne!(w.tentar("").await.status, StatusCode::NO_CONTENT);
+    }
+    std::fs::remove_file(&arquivo).unwrap();
+    let r = w.tentar(SENHA).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(r.corpo.contains("bunkerd senha"));
+}
+
+#[test]
+fn senha_curta_e_recusada_e_o_arquivo_so_o_dono_le() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let arquivo = arquivo_de_acesso(d.path());
+    assert!(definir_senha(&arquivo, "curta").is_err());
+    assert!(definir_senha(&arquivo, &"x".repeat(201)).is_err());
+    assert!(!arquivo.exists());
+    std::fs::write(arquivo.with_extension("tmp"), "resto antigo").unwrap();
+    definir_senha(&arquivo, SENHA).unwrap();
+    assert_eq!(
+        std::fs::metadata(&arquivo).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let texto = std::fs::read_to_string(&arquivo).unwrap();
+    assert!(texto.contains("argon2id") && !texto.contains(SENHA));
+}
+
+#[tokio::test]
+async fn arquivos_da_pagina_com_tipo_certo_e_cabecalhos_de_seguranca() {
+    let w = web();
+    for (caminho, nome, tipo) in [
+        ("/", "index.html", "text/html"),
+        ("/estilo.css", "estilo.css", "text/css"),
+        ("/inicio.js", "inicio.js", "text/javascript"),
+        ("/interface.js", "interface.js", "text/javascript"),
+        (
+            "/interface_bg.wasm",
+            "interface_bg.wasm",
+            "application/wasm",
+        ),
+    ] {
+        let r = w.pedir(Method::GET, caminho, None, "").await;
+        assert_eq!((r.status, r.corpo.as_str()), (StatusCode::OK, nome));
+        assert!(
+            r.cabecalhos["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with(tipo)
+        );
+    }
+    for caminho in ["/", "/api/apps", "/nada"] {
+        let r = w.pedir(Method::GET, caminho, None, "").await;
+        let csp = r.cabecalhos["content-security-policy"].to_str().unwrap();
+        assert!(
+            csp.contains("default-src 'none'")
+                && !csp.contains("unsafe-inline")
+                && !csp.contains("'unsafe-eval'")
+        );
+        assert_eq!(r.cabecalhos["cache-control"], "no-store");
+        assert_eq!(r.cabecalhos["x-frame-options"], "DENY");
+    }
+}

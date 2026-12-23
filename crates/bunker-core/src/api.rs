@@ -67,6 +67,13 @@ pub struct Erro {
     pub erro: String,
 }
 
+/// Corpo de `POST /api/entrar`, da interface web. Sem `Debug`, para a senha
+/// não ir parar num log por engano.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Entrada {
+    pub senha: String,
+}
+
 /// Resposta de `GET /apps/{id}/logs`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Logs {
