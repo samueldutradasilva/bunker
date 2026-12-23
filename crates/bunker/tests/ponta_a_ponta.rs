@@ -1,12 +1,12 @@
-//! A CLI conversando com um bunkerd de verdade, por TCP, em loopback.
+//! A CLI conversando com um bunkerd de verdade, pelo socket.
 
 use bunker::Cliente;
 use bunker_core::catalogo::Catalogo;
-use bunker_core::endereco::EnderecoLocal;
+use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Sobe um bunkerd real numa porta livre, com o catálogo do repositório.
-async fn bunkerd_de_teste() -> EnderecoLocal {
+/// Sobe um bunkerd real num socket só dele, com o catálogo do repositório.
+async fn bunkerd_de_teste() -> PathBuf {
     let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo");
     let (catalogo, _) = Catalogo::carregar(&raiz).unwrap();
     // Executor falso: o teste não precisa de Docker.
@@ -19,28 +19,23 @@ async fn bunkerd_de_teste() -> EnderecoLocal {
             executor,
         )),
     };
-    // Porta 0: o sistema escolhe uma livre, para os testes não brigarem.
-    let listener = bunkerd::escutar(EnderecoLocal::na_porta(0)).await.unwrap();
-    let endereco = EnderecoLocal::novo(listener.local_addr().unwrap()).unwrap();
+    let soquete = tempfile::tempdir().unwrap().keep().join("api.sock");
+    let listener = bunkerd::soquete::abrir(&soquete, None).unwrap();
     tokio::spawn(bunkerd::servir(listener, estado));
-    endereco
+    soquete
 }
 
 #[tokio::test]
 async fn cliente_le_a_versao_de_um_bunkerd_real() {
-    let endereco = bunkerd_de_teste().await;
-    let versao = Cliente::new(endereco).versao().await.unwrap();
+    let soquete = bunkerd_de_teste().await;
+    let versao = Cliente::new(soquete).versao().await.unwrap();
     assert_eq!(versao.bunkerd, bunkerd::VERSAO);
 }
 
 #[tokio::test]
 async fn sem_bunkerd_o_erro_explica_o_que_fazer() {
-    // Abre e fecha uma porta para ter certeza de que nada escuta nela.
-    let porta = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
-    let erro = Cliente::new(EnderecoLocal::na_porta(porta))
+    let vazia = tempfile::tempdir().unwrap();
+    let erro = Cliente::new(vazia.path().join("api.sock"))
         .versao()
         .await
         .unwrap_err();
@@ -49,8 +44,8 @@ async fn sem_bunkerd_o_erro_explica_o_que_fazer() {
 
 #[tokio::test]
 async fn catalogo_formatado_mostra_o_aviso_de_permissao() {
-    let endereco = bunkerd_de_teste().await;
-    let apps = Cliente::new(endereco).catalogo().await.unwrap();
+    let soquete = bunkerd_de_teste().await;
+    let apps = Cliente::new(soquete).catalogo().await.unwrap();
     let texto = bunker::formatar_catalogo(&apps);
     assert!(texto.contains("Escuta (escuta) 0.1.0"), "{texto}");
     assert!(texto.contains("Vaultwarden (vaultwarden)"), "{texto}");
@@ -79,7 +74,7 @@ async fn instalar_e_remover_pela_cli_mostram_o_motivo_do_daemon() {
 
 #[tokio::test]
 async fn seguir_logs_pela_cli_recebe_as_linhas_ao_vivo() {
-    // bunkerd real (por TCP) com leitor de Docker falso.
+    // bunkerd real (pelo socket) com leitor de Docker falso.
     let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo");
     let (catalogo, _) = Catalogo::carregar(&raiz).unwrap();
     let docker = Arc::new(bunkerd::apps::docker::LeitorFalso::default());
@@ -94,10 +89,10 @@ async fn seguir_logs_pela_cli_recebe_as_linhas_ao_vivo() {
             .com_leitor(docker.clone()),
         ),
     };
-    let listener = bunkerd::escutar(EnderecoLocal::na_porta(0)).await.unwrap();
-    let endereco = EnderecoLocal::novo(listener.local_addr().unwrap()).unwrap();
+    let soquete = tempfile::tempdir().unwrap().keep().join("api.sock");
+    let listener = bunkerd::soquete::abrir(&soquete, None).unwrap();
     tokio::spawn(bunkerd::servir(listener, estado));
-    let cliente = Cliente::new(endereco);
+    let cliente = Cliente::new(soquete);
     cliente.instalar("vaultwarden").await.unwrap();
     docker.definir(
         "bunker-vaultwarden",
@@ -157,4 +152,18 @@ async fn cli_confirma_permissao_e_apaga_dados_quando_pedido() {
         erro.to_string(),
         "o app \"home-assistant\" não está instalado"
     );
+}
+
+#[tokio::test]
+async fn sem_permissao_no_socket_o_erro_diz_como_resolver() {
+    if nix::unistd::geteuid().is_root() {
+        return; // o root abre qualquer socket; no CI o teste roda como usuário comum
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let soquete = bunkerd_de_teste().await;
+    std::fs::set_permissions(&soquete, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let erro = Cliente::new(&soquete).versao().await.unwrap_err();
+    assert!(erro.to_string().contains("bunker-dono"), "{erro}");
+    std::fs::set_permissions(&soquete, std::fs::Permissions::from_mode(0o600)).unwrap();
+    Cliente::new(&soquete).versao().await.unwrap();
 }

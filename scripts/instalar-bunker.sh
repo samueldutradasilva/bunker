@@ -13,6 +13,7 @@ set -euo pipefail
 
 USUARIO=bunker
 USUARIO_CI=bunker-ci
+GRUPO_DONO=bunker-dono
 DADOS=/var/lib/bunker
 CATALOGO=/usr/local/share/bunker/catalogo
 INTERFACE=/usr/local/share/bunker/interface
@@ -53,6 +54,8 @@ if ! id "$USUARIO" >/dev/null 2>&1; then
   useradd --system --home-dir "$DADOS" --no-create-home --shell /usr/sbin/nologin "$USUARIO"
 fi
 usermod -aG docker "$USUARIO"
+# Quem estiver neste grupo usa o comando "bunker" sem sudo (decisão 0015).
+getent group "$GRUPO_DONO" >/dev/null || groupadd --system "$GRUPO_DONO"
 
 echo "== Binários e catálogo"
 install -m 0755 "$BINARIOS/bunkerd" /usr/local/bin/bunkerd
@@ -86,6 +89,9 @@ systemctl --no-pager --lines=5 status bunkerd.service || true
 /usr/local/bin/bunker versao
 /usr/local/bin/bunker apps catalogo
 echo
+echo "O comando bunker agora pede sudo. Para usar sem sudo:"
+echo "  sudo usermod -aG $GRUPO_DONO SEU-USUARIO   (e abra outra sessão)"
+echo "Quem entra nesse grupo controla todos os apps e lê os segredos deles."
 if [[ ! -f "$DADOS/acesso.json" ]]; then
   echo "A interface web ainda não tem senha. Para definir:"
   echo "  sudo -u $USUARIO bunkerd --dados $DADOS senha"

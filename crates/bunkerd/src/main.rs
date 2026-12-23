@@ -1,5 +1,6 @@
 use bunker_core::catalogo::Catalogo;
 use bunker_core::endereco::EnderecoLocal;
+use bunker_core::soquete::SOQUETE_PADRAO;
 use bunkerd::web::{self, acesso};
 use clap::{Parser, Subcommand};
 use std::io::IsTerminal;
@@ -11,9 +12,14 @@ use std::sync::Arc;
 #[derive(Parser)]
 #[command(version, about)]
 struct Opcoes {
-    /// Endereço da API local. Só aceita loopback (127.0.0.1 ou ::1).
-    #[arg(long, env = "BUNKERD_ENDERECO", default_value_t = EnderecoLocal::default())]
-    endereco: EnderecoLocal,
+    /// Socket da API local, usado pelo comando `bunker`.
+    #[arg(long, env = "BUNKERD_SOQUETE", default_value = SOQUETE_PADRAO)]
+    soquete: PathBuf,
+
+    /// Grupo que também pode usar a API local. Sem ele, só o usuário do
+    /// serviço e o root. Quem está no grupo controla todos os apps.
+    #[arg(long, env = "BUNKERD_GRUPO")]
+    grupo: Option<String>,
 
     /// Pasta do catálogo de apps.
     #[arg(long, env = "BUNKERD_CATALOGO", default_value = "catalogo")]
@@ -24,7 +30,7 @@ struct Opcoes {
     dados: PathBuf,
 
     /// Endereço da interface web. Também só loopback: o Tailscale a publica.
-    #[arg(long, env = "BUNKERD_ENDERECO_WEB", default_value_t = EnderecoLocal::na_porta(PORTA_WEB))]
+    #[arg(long, env = "BUNKERD_ENDERECO_WEB", default_value_t = EnderecoLocal::default())]
     endereco_web: EnderecoLocal,
 
     /// Pasta com a interface compilada (scripts/compilar-interface.sh).
@@ -34,8 +40,6 @@ struct Opcoes {
     #[command(subcommand)]
     comando: Option<Comando>,
 }
-
-const PORTA_WEB: u16 = 7172;
 
 #[derive(Subcommand)]
 enum Comando {
@@ -108,11 +112,14 @@ async fn main() -> ExitCode {
         )),
     };
     let resultado = async {
-        let listener = bunkerd::escutar(opcoes.endereco).await?;
+        let listener =
+            bunkerd::soquete::abrir(&opcoes.soquete, opcoes.grupo.as_deref()).map_err(|e| {
+                std::io::Error::new(e.kind(), format!("{}: {e}", opcoes.soquete.display()))
+            })?;
         tracing::info!(
-            "bunkerd {} escutando em http://{}",
+            "bunkerd {} atendendo em {}",
             bunkerd::VERSAO,
-            listener.local_addr()?
+            opcoes.soquete.display()
         );
         // Sem os arquivos da interface, o resto do Bunker funciona igual.
         let arquivos = match web::Arquivos::carregar(&opcoes.interface) {

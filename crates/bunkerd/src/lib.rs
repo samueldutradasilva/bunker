@@ -5,6 +5,7 @@
 //! portas de verdade.
 
 pub mod apps;
+pub mod soquete;
 pub mod web;
 
 use apps::{ErroApp, Gerenciador};
@@ -17,7 +18,7 @@ use bunker_core::api::{self, AppDoCatalogo, Saude, Versao};
 use bunker_core::endereco::EnderecoLocal;
 use futures_util::StreamExt;
 use std::sync::Arc;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, UnixListener};
 
 /// Versão deste binário, lida do `Cargo.toml` na compilação.
 pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
@@ -161,7 +162,7 @@ async fn logs(
 }
 
 /// `GET /apps/{id}/segredos`: os valores gerados para o app. Só pela API
-/// local (127.0.0.1); nunca vão para log.
+/// local (socket); nunca vão para log.
 async fn segredos(
     State(estado): State<Estado>,
     Path(id): Path<String>,
@@ -267,13 +268,14 @@ impl IntoResponse for ErroApi {
     }
 }
 
-/// Abre a porta. Recebe um `EnderecoLocal`, então só consegue escutar
+/// Abre a porta da interface. Recebe um `EnderecoLocal`, então só consegue escutar
 /// em loopback: o tipo garante isso antes de chegar aqui.
 pub async fn escutar(endereco: EnderecoLocal) -> std::io::Result<TcpListener> {
     TcpListener::bind(endereco.socket_addr()).await
 }
 
-/// Atende requisições até o processo terminar.
-pub async fn servir(listener: TcpListener, estado: Estado) -> std::io::Result<()> {
+/// Atende a API local, sem login, até o processo terminar. Recebe um socket
+/// Unix, então não há como pô-la numa porta por engano.
+pub async fn servir(listener: UnixListener, estado: Estado) -> std::io::Result<()> {
     axum::serve(listener, rotas(estado)).await
 }

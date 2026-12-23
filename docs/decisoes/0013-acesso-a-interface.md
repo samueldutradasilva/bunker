@@ -26,5 +26,5 @@ A API do marco 1 não tem login e só atende dentro do servidor. A interface pre
 
 ## Consequências
 - Quem está no tailnet pode manter a entrada pausada errando a senha de propósito. As sessões abertas continuam.
-- **Risco que já existia:** a API local, sem login, atende qualquer programa do servidor, inclusive um app com "rede do host" (hoje, o Home Assistant). Ele poderia instalar, remover e ler segredos. A fatia I3 do [plano](../plans/interface-web.md) fecha isso.
+- **Risco que já existia:** a API local, sem login, atende qualquer programa do servidor, inclusive um app com "rede do host" (hoje, o Home Assistant). Ele poderia instalar, remover e ler segredos. A [0015](0015-api-local-em-socket.md) fecha isso.
 - O acesso pela rede local sem Tailscale, previsto na 0001, espera HTTPS local.

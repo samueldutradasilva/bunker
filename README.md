@@ -12,8 +12,9 @@ Em desenvolvimento: marco 1 (gerenciador de apps). Veja o
 Precisa do Rust (https://rustup.rs).
 
 ```sh
-cargo run -p bunkerd               # liga o daemon em 127.0.0.1:7171
-cargo run -p bunker -- versao      # em outro terminal
+export BUNKERD_SOQUETE=/tmp/bunker.sock BUNKERD_DADOS=/tmp/bunker-dados
+cargo run -p bunkerd               # liga o daemon
+cargo run -p bunker -- versao      # em outro terminal, com o mesmo export
 ```
 
 ### A interface web
