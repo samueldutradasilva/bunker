@@ -1,7 +1,7 @@
-//! Endereço em que a API local do `bunkerd` escuta.
+//! Endereço em que a interface web do `bunkerd` escuta.
 //!
-//! No marco 1 a API não tem login (spec, "Decisões de implementação").
-//! A proteção é só aceitar conexões de dentro do próprio servidor. Por isso
+//! Ela fala HTTP puro, então só atende dentro do próprio servidor; quem a leva
+//! para fora, com HTTPS, é o Tailscale (decisão 0013). Por isso
 //! este tipo **não deixa existir** um endereço que não seja de loopback:
 //! se não dá para construir o valor errado, não dá para usá-lo por engano.
 
@@ -9,8 +9,8 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::str::FromStr;
 
-/// Porta padrão da API local.
-pub const PORTA_PADRAO: u16 = 7171;
+/// Porta padrão da interface web.
+pub const PORTA_PADRAO: u16 = 7172;
 
 /// Um endereço garantidamente de loopback (`127.0.0.0/8` ou `::1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +80,7 @@ mod testes {
 
     #[test]
     fn recusa_qualquer_endereco_que_nao_seja_loopback() {
-        // Teste adversarial: cada um destes exporia a API sem login.
+        // Teste adversarial: cada um destes exporia a senha sem HTTPS.
         for s in [
             "0.0.0.0:7171",
             "[::]:7171",

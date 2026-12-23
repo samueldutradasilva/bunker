@@ -29,7 +29,7 @@ Um programa em Rust, o `bunkerd`, roda no servidor e conhece um **catálogo** de
 
 ## Decisões de implementação
 - **Workspace Rust com três partes:** uma biblioteca com a lógica (catálogo, manifesto, validação, orquestração), o daemon `bunkerd` (API HTTP com axum) e a CLI `bunker` (cliente fino da API, com clap).
-- **API HTTP local** (JSON), escutando só em `127.0.0.1` neste marco. Sem login: só quem já está no servidor (SSH) consegue chamar. Login e acesso remoto entram no marco 2. Recursos: catálogo, apps instalados, ações por app (instalar, iniciar, parar, reiniciar, atualizar, remover), logs (incluindo fluxo ao vivo).
+- **API HTTP local** (JSON). Desde a decisão 0015, num socket Unix; o texto a seguir é o do marco 1, em que ela escutava só em `127.0.0.1`. Sem login: só quem já está no servidor (SSH) consegue chamar. Login e acesso remoto entram no marco 2. Recursos: catálogo, apps instalados, ações por app (instalar, iniciar, parar, reiniciar, atualizar, remover), logs (incluindo fluxo ao vivo).
 - **Manifesto** = um arquivo de metadados (TOML: id, nome, descrição, versão, porta web principal, permissões especiais declaradas) + um `docker-compose.yml`. O catálogo é uma pasta de manifestos distribuída junto com o `bunkerd`; atualizar o catálogo = atualizar o Bunker.
 - **Validação do manifesto** é uma função pura: recebe o manifesto, devolve aceito ou a lista de violações. Regras na seção Segurança.
 - **Execução** (decisão 0004): ações via `docker compose` como subprocesso com projeto `bunker-<app>`, por trás de um trait de "executor de comandos" que tem uma versão falsa para testes. Leitura de estado, logs e eventos via bollard, filtrando pelo rótulo do projeto Compose.

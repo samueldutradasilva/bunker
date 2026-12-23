@@ -13,8 +13,10 @@ set -euo pipefail
 
 USUARIO=bunker
 USUARIO_CI=bunker-ci
+GRUPO_DONO=bunker-dono
 DADOS=/var/lib/bunker
 CATALOGO=/usr/local/share/bunker/catalogo
+INTERFACE=/usr/local/share/bunker/interface
 FONTE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COPIA=/var/tmp/bunker-fonte
 
@@ -37,9 +39,14 @@ echo "== Compilando (como $USUARIO_CI, que tem o Rust)"
 # Cópia limpa da fonte, de dono $USUARIO_CI: ele não enxerga a pasta pessoal de outros usuários.
 rm -rf "$COPIA"
 mkdir -p "$COPIA"
-tar -C "$FONTE" --exclude=./target --exclude=./.git -cf - . | tar -C "$COPIA" -xf -
+tar -C "$FONTE" --exclude=./target --exclude=./interface/target --exclude=./interface/dist --exclude=./.git -cf - . | tar -C "$COPIA" -xf -
 chown -R "$USUARIO_CI:$USUARIO_CI" "$COPIA"
 como_ci "cd $COPIA && CARGO_TARGET_DIR=\$HOME/cache/bunker-release \$HOME/.cargo/bin/cargo build --release --locked -p bunkerd -p bunker"
+
+echo "== Interface web (na primeira vez, baixa o alvo WebAssembly e o wasm-bindgen; leva alguns minutos)"
+WASM_BINDGEN="$(sed -n 's/^VERSAO=\([0-9.]*\).*/\1/p' "$FONTE/scripts/compilar-interface.sh")"
+como_ci "export PATH=\$HOME/.cargo/bin:\$PATH; rustup target add wasm32-unknown-unknown && { wasm-bindgen --version 2>/dev/null | grep -qF '$WASM_BINDGEN' || cargo install wasm-bindgen-cli --version $WASM_BINDGEN --locked; } && CARGO_TARGET_DIR=\$HOME/cache/bunker-interface bash $COPIA/scripts/compilar-interface.sh"
+
 BINARIOS="$(getent passwd "$USUARIO_CI" | cut -d: -f6)/cache/bunker-release/release"
 
 echo "== Usuário $USUARIO (roda o serviço; no grupo docker)"
@@ -47,6 +54,8 @@ if ! id "$USUARIO" >/dev/null 2>&1; then
   useradd --system --home-dir "$DADOS" --no-create-home --shell /usr/sbin/nologin "$USUARIO"
 fi
 usermod -aG docker "$USUARIO"
+# Quem estiver neste grupo usa o comando "bunker" sem sudo (decisão 0015).
+getent group "$GRUPO_DONO" >/dev/null || groupadd --system "$GRUPO_DONO"
 
 echo "== Binários e catálogo"
 install -m 0755 "$BINARIOS/bunkerd" /usr/local/bin/bunkerd
@@ -57,6 +66,10 @@ install -d -m 0755 "$(dirname "$CATALOGO")"
 cp -r "$FONTE/catalogo" "$CATALOGO"
 chown -R root:root "$CATALOGO"
 chmod -R u=rwX,go=rX "$CATALOGO"
+rm -rf "$INTERFACE"
+cp -r "$COPIA/interface/dist" "$INTERFACE"
+chown -R root:root "$INTERFACE"
+chmod -R u=rwX,go=rX "$INTERFACE"
 
 echo "== Tailscale: $USUARIO vira o operador (decisão 0011)"
 tailscale set --operator="$USUARIO"
@@ -76,4 +89,12 @@ systemctl --no-pager --lines=5 status bunkerd.service || true
 /usr/local/bin/bunker versao
 /usr/local/bin/bunker apps catalogo
 echo
+echo "O comando bunker agora pede sudo. Para usar sem sudo:"
+echo "  sudo usermod -aG $GRUPO_DONO SEU-USUARIO   (e abra outra sessão)"
+echo "Quem entra nesse grupo controla todos os apps e lê os segredos deles."
+if [[ ! -f "$DADOS/acesso.json" ]]; then
+  echo "A interface web ainda não tem senha. Para definir:"
+  echo "  sudo -u $USUARIO bunkerd --dados $DADOS senha"
+  echo "Depois, para abrir pelo Tailscale, veja docs/interface-web.md."
+fi
 echo "Pronto. O roteiro de aceite está em docs/aceite-marco-1.md."

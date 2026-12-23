@@ -14,3 +14,6 @@
 | 0010 | bunkerd com usuário próprio + CAP_CHOWN; dono dos dados e segredos no manifesto | usuário | 2026-12-20 | aceita | — |
 | 0011 | Operador do Tailscale na VM é o serviço `bunker`; teste real do Tailscale sai do CI | usuário | 2026-12-20 | aceita | — |
 | 0012 | Integração com agentes: painel descrito por dados e ações por classe de risco | usuário (o quê), agente (como) | 2026-12-23 | proposta | [servidor-mcp](../pesquisa/2026-12-15-servidor-mcp.md) |
+| 0013 | Interface em porta própria, senha definida no servidor, só pelo Tailscale | agente | 2026-12-23 | proposta | — |
+| 0014 | Interface montada com `wasm-bindgen`, sem o Trunk | agente | 2026-12-23 | proposta | — |
+| 0015 | API local num socket Unix, para o root e o grupo `bunker-dono` | usuário, por proposta do agente | 2026-12-23 | aceita | — |

@@ -1,0 +1,86 @@
+//! Conversa com o `bunkerd`. Todo erro vira um texto pronto para a tela.
+
+use bunker_core::api::{AppInstalado, Entrada, Erro, Recursos};
+use bunker_core::painel::Painel;
+use gloo_net::http::{Request, Response};
+
+#[derive(Clone, PartialEq)]
+pub enum Falha {
+    /// A sessão acabou: a tela volta para o login.
+    SemSessao,
+    Mensagem(String),
+}
+
+async fn conferir(r: Result<Response, gloo_net::Error>) -> Result<Response, Falha> {
+    let r = r.map_err(|_| Falha::Mensagem("O Bunker não respondeu. Confira a conexão.".into()))?;
+    if r.ok() {
+        return Ok(r);
+    }
+    let texto = r.json::<Erro>().await.map(|e| e.erro);
+    match (r.status(), texto) {
+        (401, Ok(t)) if t == "senha errada" => Err(Falha::Mensagem("Senha errada.".into())),
+        (401, _) => Err(Falha::SemSessao),
+        (_, Ok(t)) => Err(Falha::Mensagem(t)),
+        (s, Err(_)) => Err(Falha::Mensagem(format!(
+            "O Bunker respondeu com o erro {s}."
+        ))),
+    }
+}
+
+pub async fn entrar(senha: String) -> Result<(), Falha> {
+    let pedido = Request::post("/api/entrar")
+        .json(&Entrada { senha })
+        .map_err(|_| Falha::Mensagem("Não consegui montar o pedido.".into()))?;
+    conferir(pedido.send().await).await.map(|_| ())
+}
+
+pub async fn sair() -> Result<(), Falha> {
+    conferir(Request::post("/api/sair").send().await)
+        .await
+        .map(|_| ())
+}
+
+async fn ler<T: serde::de::DeserializeOwned>(
+    r: Result<Response, gloo_net::Error>,
+) -> Result<T, Falha> {
+    conferir(r)
+        .await?
+        .json()
+        .await
+        .map_err(|_| Falha::Mensagem("Não entendi a resposta do Bunker.".into()))
+}
+
+pub async fn apps() -> Result<Vec<AppInstalado>, Falha> {
+    ler(Request::get("/api/apps").send().await).await
+}
+
+pub async fn recursos() -> Result<Recursos, Falha> {
+    ler(Request::get("/api/recursos").send().await).await
+}
+
+pub async fn painel() -> Result<Painel, Falha> {
+    ler(Request::get("/api/painel").send().await).await
+}
+
+pub async fn ajustar_painel(novo: Painel) -> Result<Painel, Falha> {
+    let pedido = Request::put("/api/painel")
+        .json(&novo)
+        .map_err(|_| Falha::Mensagem("Não consegui montar o pedido.".into()))?;
+    ler(pedido.send().await).await
+}
+
+/// `desfazer` ou `padrao`.
+pub async fn voltar_painel(como: &str) -> Result<Painel, Falha> {
+    ler(Request::post(&format!("/api/painel/{como}")).send().await).await
+}
+
+/// `id` vem da lista do próprio Bunker, que só tem letras, números e hífen.
+pub async fn agir(id: &str, acao: &str) -> Result<(), Falha> {
+    conferir(
+        Request::post(&format!("/api/apps/{id}/{acao}"))
+            .send()
+            .await,
+    )
+    .await
+    .map(|_| ())
+}

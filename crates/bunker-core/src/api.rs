@@ -67,6 +67,25 @@ pub struct Erro {
     pub erro: String,
 }
 
+/// Uso do servidor (`GET /api/recursos`). Tamanhos em bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recursos {
+    /// De 0 a 100, somando todos os núcleos.
+    pub processador: u8,
+    pub memoria_total: u64,
+    pub memoria_usada: u64,
+    /// Só o que os apps podem ocupar: sem a parte reservada ao root.
+    pub disco_total: u64,
+    pub disco_usado: u64,
+}
+
+/// Corpo de `POST /api/entrar`, da interface web. Sem `Debug`, para a senha
+/// não ir parar num log por engano.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Entrada {
+    pub senha: String,
+}
+
 /// Resposta de `GET /apps/{id}/logs`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Logs {

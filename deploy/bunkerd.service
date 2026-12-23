@@ -16,10 +16,16 @@ After=network-online.target docker.service tailscaled.service
 Type=simple
 User=bunker
 Group=bunker
-SupplementaryGroups=docker
-ExecStart=/usr/local/bin/bunkerd --catalogo /usr/local/share/bunker/catalogo --dados /var/lib/bunker
+# bunker-dono: quem pode usar o comando "bunker" sem sudo (decisão 0015).
+SupplementaryGroups=docker bunker-dono
+ExecStart=/usr/local/bin/bunkerd --catalogo /usr/local/share/bunker/catalogo --interface /usr/local/share/bunker/interface --grupo bunker-dono --dados /var/lib/bunker
 Restart=on-failure
 RestartSec=5
+
+# /run/bunker, onde fica o socket da API local. A pasta pode ser vista; quem
+# abre o socket é decidido pela permissão dele.
+RuntimeDirectory=bunker
+RuntimeDirectoryMode=0755
 
 # Estado, dados dos apps e login do Docker (ghcr.io) ficam em /var/lib/bunker.
 StateDirectory=bunker

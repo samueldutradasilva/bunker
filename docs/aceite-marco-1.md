@@ -1,6 +1,6 @@
 # Roteiro de aceite do marco 1 (T09)
 
-Confere os 8 critérios de sucesso da spec `docs/specs/gerenciador-de-apps.md` na VM `ubuntu-server`, com os três apps reais. Cada passo diz o que rodar e o que guardar como evidência (saída do terminal ou captura de tela). Os comandos com `sudo` são do dono; nada aqui roda sozinho.
+Confere os 8 critérios de sucesso da spec `docs/specs/gerenciador-de-apps.md` na VM `ubuntu-server`, com os três apps reais. Cada passo diz o que rodar e o que guardar como evidência (saída do terminal ou captura de tela). Os comandos com `sudo` são do dono; nada aqui roda sozinho. Desde a [decisão 0015](decisoes/0015-api-local-em-socket.md), o comando `bunker` pede `sudo` ou o grupo `bunker-dono`.
 
 ## 0. Preparar
 

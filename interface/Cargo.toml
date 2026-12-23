@@ -1,0 +1,26 @@
+[package]
+name = "interface"
+description = "Interface web do Bunker, compilada para WebAssembly."
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Vazio de propósito: este pacote não entra no workspace da raiz.
+[workspace]
+
+[dependencies]
+bunker-core = { path = "../crates/bunker-core" }
+leptos = { version = "=0.8.23", features = ["csr"] }
+# Tem de ser a mesma versão do wasm-bindgen-cli em scripts/compilar-interface.sh.
+wasm-bindgen = "=0.2.130"
+gloo-net = { version = "0.6", default-features = false, features = ["http", "json"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+serde = "1"
+
+# Menor em vez de mais rápido: isto viaja pela rede (decisão 0002).
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

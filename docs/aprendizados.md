@@ -48,3 +48,9 @@ O `sed s/escuta/vaultwarden/g` nos testes também reescreveu uma constante que l
 
 ## Tailscale tem um operador só (2026-12-20)
 `tailscale set --operator=<usuário>` aceita um único usuário. Na VM de testes, ou o runner ou o serviço publica endereços; decisão 0011.
+
+## Aviso do `paste` aceito só na interface (2026-12-23)
+O `cargo audit` acusa o `paste` 1.0.15 como sem manutenção (RUSTSEC-2024-0436). Ele vem do Leptos 0.8, roda só durante a compilação e não tem versão corrigida. O CI ignora esse aviso, por número, apenas em `interface/Cargo.lock`; qualquer outro continua barrando. Tirar a exceção quando o Leptos deixar de usá-lo: `cargo tree -i paste`, na pasta `interface`, mostra se ele ainda está lá.
+
+## O alvo WebAssembly tem de ser da mesma versão do Rust (2026-12-23)
+Onde `rustup target add wasm32-unknown-unknown` é bloqueado pela rede, o Ubuntu tem `rustc-1.97`, `cargo-1.97` e `libstd-rust-1.97-dev-wasm32`. O Rust do Ubuntu fica em `/usr/lib/rust-1.97/bin`; pôr essa pasta no começo do `PATH` só para compilar a interface.

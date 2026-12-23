@@ -1,15 +1,16 @@
 use bunker::{Cliente, VERSAO};
-use bunker_core::endereco::EnderecoLocal;
+use bunker_core::soquete::SOQUETE_PADRAO;
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// Linha de comando do Bunker.
 #[derive(Parser)]
 #[command(version, about)]
 struct Opcoes {
-    /// Endereço da API local do bunkerd.
-    #[arg(long, global = true, env = "BUNKERD_ENDERECO", default_value_t = EnderecoLocal::default())]
-    endereco: EnderecoLocal,
+    /// Socket da API local do bunkerd.
+    #[arg(long, global = true, env = "BUNKERD_SOQUETE", default_value = SOQUETE_PADRAO)]
+    soquete: PathBuf,
 
     #[command(subcommand)]
     comando: Comando,
@@ -71,7 +72,7 @@ enum ComandoApps {
 #[tokio::main]
 async fn main() -> ExitCode {
     let opcoes = Opcoes::parse();
-    let cliente = Cliente::new(opcoes.endereco);
+    let cliente = Cliente::new(opcoes.soquete);
     let resultado = match opcoes.comando {
         Comando::Versao => cliente.versao().await.map(|v| {
             println!("bunker  {VERSAO}");

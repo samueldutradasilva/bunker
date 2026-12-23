@@ -1,8 +1,8 @@
 //! Cliente da API local do `bunkerd`, usado pela CLI.
 
 use bunker_core::api::{self, AppDoCatalogo, Versao};
-use bunker_core::endereco::EnderecoLocal;
 use serde::de::DeserializeOwned;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// Versão da CLI.
@@ -16,11 +16,16 @@ const TEMPO_MAXIMO: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ErroCliente {
-    #[error("não consegui falar com o bunkerd em {endereco}. Ele está rodando? ({causa})")]
+    #[error("não consegui falar com o bunkerd em {}. Ele está rodando? ({causa})", soquete.display())]
     SemConexao {
-        endereco: EnderecoLocal,
+        soquete: PathBuf,
         causa: reqwest::Error,
     },
+    /// O sistema não deixou abrir o socket (decisão 0015).
+    #[error(
+        "sem permissão para usar o Bunker. Rode com sudo, ou entre no grupo bunker-dono (sudo usermod -aG bunker-dono SEU-USUARIO) e abra outra sessão"
+    )]
+    SemPermissao,
     /// O daemon recusou o pedido e explicou o motivo.
     #[error("{0}")]
     Recusado(String),
@@ -29,19 +34,21 @@ pub enum ErroCliente {
 }
 
 pub struct Cliente {
-    endereco: EnderecoLocal,
+    soquete: PathBuf,
     http: reqwest::Client,
 }
 
 impl Cliente {
-    pub fn new(endereco: EnderecoLocal) -> Self {
+    pub fn new(soquete: impl Into<PathBuf>) -> Self {
+        let soquete = soquete.into();
         // Sem limite total no cliente: cada pedido comum põe o seu
         // (TEMPO_MAXIMO); acompanhar logs ao vivo não tem fim marcado.
         let http = reqwest::Client::builder()
             .connect_timeout(TEMPO_PARA_CONECTAR)
+            .unix_socket(soquete.clone())
             .build()
             .expect("configuração fixa do cliente HTTP");
-        Self { endereco, http }
+        Self { soquete, http }
     }
 
     pub async fn versao(&self) -> Result<Versao, ErroCliente> {
@@ -185,18 +192,22 @@ impl Cliente {
         caminho: &str,
         limite: Option<Duration>,
     ) -> Result<reqwest::Response, ErroCliente> {
-        let url = format!("http://{}{caminho}", self.endereco);
+        // O nome não importa: a conexão vai sempre pelo socket.
+        let url = format!("http://bunker{caminho}");
         let mut pedido = self.http.request(metodo, url);
         if let Some(limite) = limite {
             pedido = pedido.timeout(limite);
         }
-        let resposta = pedido
-            .send()
-            .await
-            .map_err(|causa| ErroCliente::SemConexao {
-                endereco: self.endereco,
-                causa,
-            })?;
+        let resposta = pedido.send().await.map_err(|causa| {
+            if sem_permissao(&causa) {
+                ErroCliente::SemPermissao
+            } else {
+                ErroCliente::SemConexao {
+                    soquete: self.soquete.clone(),
+                    causa,
+                }
+            }
+        })?;
         if resposta.status().is_success() {
             return Ok(resposta);
         }
@@ -209,6 +220,20 @@ impl Cliente {
             ))),
         }
     }
+}
+
+/// O motivo verdadeiro fica embrulhado em outros erros: desce até achá-lo.
+fn sem_permissao(erro: &reqwest::Error) -> bool {
+    let mut atual: Option<&dyn std::error::Error> = Some(erro);
+    while let Some(e) = atual {
+        if e.downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+        {
+            return true;
+        }
+        atual = e.source();
+    }
+    false
 }
 
 /// O id vai no caminho da URL: troca qualquer caractere fora de

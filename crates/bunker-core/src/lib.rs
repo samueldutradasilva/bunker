@@ -8,4 +8,6 @@ pub mod api;
 pub mod catalogo;
 pub mod endereco;
 pub mod manifesto;
+pub mod painel;
+pub mod soquete;
 pub mod validacao;
