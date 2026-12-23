@@ -39,7 +39,9 @@ jobs:
       - name: Vulnerabilidades conhecidas (RustSec)
         run: cargo audit --deny warnings
       - name: Vulnerabilidades conhecidas na interface
-        run: cargo audit --deny warnings --file interface/Cargo.lock
+        # RUSTSEC-2024-0436: o "paste", que o Leptos usa ao compilar, está sem
+        # manutenção. Não é falha e não há troca possível aqui (docs/aprendizados.md).
+        run: cargo audit --deny warnings --ignore RUSTSEC-2024-0436 --file interface/Cargo.lock
 
   interface:
     runs-on: ubuntu-latest
