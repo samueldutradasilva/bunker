@@ -19,4 +19,8 @@ Esqueceu a senha? Repita o passo 1. Isso também encerra as sessões abertas.
 
 ## O que dá para fazer hoje
 
-Ver os apps instalados, iniciar, parar e reiniciar. Instalar, atualizar, remover e ver segredos continuam só na linha de comando.
+Ver os apps instalados, iniciar, parar e reiniciar. Ver o uso de processador, memória e disco (o disco em que ficam os dados dos apps).
+
+"Arrumar painel" escolhe os blocos, a ordem e a largura, e vale para todos os seus aparelhos. "Desfazer" volta a última mudança. O aviso de app com problema aparece sempre.
+
+Instalar, atualizar, remover e ver segredos continuam só na linha de comando.

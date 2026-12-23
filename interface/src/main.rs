@@ -7,9 +7,12 @@
 //!   com `view!`, que lembra HTML.
 
 mod api;
+mod blocos;
 
 use api::Falha;
-use bunker_core::api::AppInstalado;
+use blocos::{Arrumar, Medida};
+use bunker_core::api::{AppInstalado, Recursos};
+use bunker_core::painel::{Painel, TipoDeBloco};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -28,6 +31,8 @@ fn main() {
 fn Interface() -> impl IntoView {
     let tela = RwSignal::new(Tela::Abrindo);
     let apps = RwSignal::new(Vec::<AppInstalado>::new());
+    let recursos = RwSignal::new(None::<Recursos>);
+    let painel = RwSignal::new(Painel::default());
     let aviso = RwSignal::new(None::<String>);
 
     // Busca os apps. É também como a página descobre se há sessão.
@@ -39,7 +44,18 @@ fn Interface() -> impl IntoView {
                     apps.set(lista);
                 }
                 aviso.set(None);
+                // O painel vem antes de aparecer, para os blocos não pularem.
+                if tela.get_untracked() != Tela::Painel
+                    && let Ok(p) = api::painel().await
+                {
+                    painel.set(p);
+                }
                 tela.set(Tela::Painel);
+                let sem_medidas = painel
+                    .with_untracked(|p| p.blocos().iter().all(|b| b.tipo == TipoDeBloco::Apps));
+                if !sem_medidas {
+                    recursos.set(api::recursos().await.ok());
+                }
             }
             Err(Falha::SemSessao) => {
                 apps.set(vec![]);
@@ -68,7 +84,10 @@ fn Interface() -> impl IntoView {
     move || match tela.get() {
         Tela::Abrindo => view! { <p class="abrindo">"Abrindo o Bunker…"</p> }.into_any(),
         Tela::Entrar => view! { <Entrar ao_entrar /> }.into_any(),
-        Tela::Painel => view! { <Painel apps aviso tela mudou=ao_entrar /> }.into_any(),
+        Tela::Painel => {
+            view! { <PainelDoServidor apps recursos painel aviso tela mudou=ao_entrar /> }
+                .into_any()
+        }
     }
 }
 
@@ -110,8 +129,10 @@ fn Entrar(ao_entrar: Callback<()>) -> impl IntoView {
 }
 
 #[component]
-fn Painel(
+fn PainelDoServidor(
     apps: RwSignal<Vec<AppInstalado>>,
+    recursos: RwSignal<Option<Recursos>>,
+    painel: RwSignal<Painel>,
     aviso: RwSignal<Option<String>>,
     tela: RwSignal<Tela>,
     mudou: Callback<()>,
@@ -134,25 +155,71 @@ fn Painel(
         });
         (!nomes.is_empty()).then(|| view! { <p class="problema" role="alert">{format!("Com problema: {}", nomes.join(", "))}</p> })
     };
+    let arrumando = RwSignal::new(false);
+    let bloco = move |tipo| match tipo {
+        TipoDeBloco::Apps => view! { <Apps apps mudou aviso /> }.into_any(),
+        medida => view! { <Medida tipo=medida recursos /> }.into_any(),
+    };
     view! {
         <header>
             <h1>"Bunker"</h1>
-            <button class="leve" on:click=sair>"Sair"</button>
+            <div class="botoes">
+                <button
+                    class="leve"
+                    aria-expanded=move || arrumando.get().to_string()
+                    on:click=move |_| arrumando.update(|a| *a = !*a)
+                >
+                    "Arrumar painel"
+                </button>
+                <button class="leve" on:click=sair>
+                    "Sair"
+                </button>
+            </div>
         </header>
         <main>
             <p class="erro" role="alert">{aviso}</p>
             {com_problema}
-            <h2>"Apps instalados"</h2>
-            <Show when=move || apps.with(Vec::is_empty) && aviso.get().is_none()>
-                <p class="suave">"Nenhum app ainda. Por enquanto, instale no servidor com " <code>"bunker apps instalar"</code> "."</p>
+            <Show when=move || arrumando.get()>
+                <Arrumar painel aviso tela />
             </Show>
-            <ul>
-                // A chave é o app inteiro: mudou qualquer coisa nele, o cartão é refeito.
-                <For each=move || apps.get() key=|a| format!("{a:?}") let:app>
-                    <Cartao app mudou aviso />
+            <Show when=move || painel.with(|p| p.blocos().is_empty())>
+                <p class="suave">"O painel está vazio. Escolha o que mostrar em “Arrumar painel”."</p>
+            </Show>
+            <div class="painel">
+                <For
+                    each=move || painel.with(|p| p.blocos().to_vec())
+                    key=|b| (b.tipo, b.largo)
+                    let:b
+                >
+                    <section class="bloco" class:largo=b.largo aria-label=b.tipo.nome()>
+                        <h2>{b.tipo.nome()}</h2>
+                        {bloco(b.tipo)}
+                    </section>
                 </For>
-            </ul>
+            </div>
         </main>
+    }
+}
+
+#[component]
+fn Apps(
+    apps: RwSignal<Vec<AppInstalado>>,
+    mudou: Callback<()>,
+    aviso: RwSignal<Option<String>>,
+) -> impl IntoView {
+    view! {
+        <Show when=move || apps.with(Vec::is_empty) && aviso.get().is_none()>
+            <p class="suave">
+                "Nenhum app ainda. Por enquanto, instale no servidor com "
+                <code>"sudo bunker apps instalar"</code> "."
+            </p>
+        </Show>
+        <ul>
+            // A chave é o app inteiro: mudou qualquer coisa nele, o cartão é refeito.
+            <For each=move || apps.get() key=|a| format!("{a:?}") let:app>
+                <Cartao app mudou aviso />
+            </For>
+        </ul>
     }
 }
 

@@ -107,7 +107,7 @@ async fn main() -> ExitCode {
     let estado = bunkerd::Estado {
         gerenciador: Arc::new(bunkerd::apps::Gerenciador::new(
             Arc::new(catalogo),
-            opcoes.dados,
+            opcoes.dados.clone(),
             Arc::new(bunkerd::apps::executor::ExecutorReal),
         )),
     };
@@ -134,7 +134,7 @@ async fn main() -> ExitCode {
         };
         let porta_web = bunkerd::escutar(opcoes.endereco_web).await?;
         tracing::info!("interface web em http://{}", porta_web.local_addr()?);
-        let rotas = web::rotas_web(estado.clone(), acesso, arquivos);
+        let rotas = web::rotas_web(estado.clone(), acesso, arquivos, &opcoes.dados);
         tokio::try_join!(bunkerd::servir(listener, estado), async {
             axum::serve(porta_web, rotas).await
         })

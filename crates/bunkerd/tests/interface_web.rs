@@ -44,6 +44,7 @@ fn web() -> Web {
         bancada.estado.clone(),
         acesso.clone(),
         Arquivos::carregar(pasta.path()).unwrap(),
+        bancada.dados.path(),
     );
     Web {
         bancada,
@@ -152,6 +153,11 @@ async fn sem_sessao_nada_da_api_responde() {
         (Method::POST, "/api/apps/whoami/iniciar"),
         (Method::POST, "/api/apps/whoami/reiniciar"),
         (Method::POST, "/api/sair"),
+        (Method::GET, "/api/recursos"),
+        (Method::GET, "/api/painel"),
+        (Method::PUT, "/api/painel"),
+        (Method::POST, "/api/painel/desfazer"),
+        (Method::POST, "/api/painel/padrao"),
         (Method::GET, "/api/nao-existe"),
     ] {
         for cookie in [None, Some(""), Some("inventado")] {
@@ -351,4 +357,58 @@ async fn arquivos_da_pagina_com_tipo_certo_e_cabecalhos_de_seguranca() {
         assert_eq!(r.cabecalhos["cache-control"], "no-store");
         assert_eq!(r.cabecalhos["x-frame-options"], "DENY");
     }
+}
+
+#[tokio::test]
+async fn painel_guarda_desfaz_e_volta_ao_padrao() {
+    let w = web();
+    let c = w.entrar().await;
+    let pedir = async |m: Method, caminho: &str, corpo: &str| {
+        let r = w.pedir(m, caminho, Some(&c), corpo).await;
+        assert_eq!(r.status, StatusCode::OK, "{caminho}: {}", r.corpo);
+        r.corpo
+    };
+    let padrao = pedir(Method::GET, "/api/painel", "").await;
+    let novo = r#"{"blocos":[{"tipo":"disco","largo":true}]}"#;
+    // Repetir o pedido não gasta o desfazer.
+    for _ in 0..2 {
+        assert_eq!(pedir(Method::PUT, "/api/painel", novo).await, novo);
+    }
+    assert_eq!(pedir(Method::GET, "/api/painel", "").await, novo);
+    let desfeito = pedir(Method::POST, "/api/painel/desfazer", "").await;
+    assert_eq!(desfeito, padrao);
+    pedir(Method::PUT, "/api/painel", r#"{"blocos":[]}"#).await;
+    assert_eq!(pedir(Method::POST, "/api/painel/padrao", "").await, padrao);
+    // Arquivo estragado, ou de uma versão com outros blocos, cai no padrão.
+    pedir(Method::PUT, "/api/painel", novo).await;
+    let arquivo = w.bancada.dados.path().join("painel.json");
+    let texto = std::fs::read_to_string(&arquivo).unwrap();
+    for ruim in ["{".to_string(), texto.replace("disco", "bloco-do-futuro")] {
+        std::fs::write(&arquivo, ruim).unwrap();
+        assert_eq!(pedir(Method::GET, "/api/painel", "").await, padrao);
+    }
+}
+
+#[tokio::test]
+async fn painel_fora_do_catalogo_e_recusado_sem_mudar_nada() {
+    let w = web();
+    let c = w.entrar().await;
+    for ruim in [
+        "",
+        "[]",
+        r#"{}"#,
+        r#"{"blocos":[{"tipo":"<script>","largo":true}]}"#,
+        r#"{"blocos":[{"tipo":"disco","largo":true},{"tipo":"disco","largo":false}]}"#,
+        r#"{"blocos":[{"tipo":"disco","largo":true,"html":"x"}]}"#,
+        r#"{"blocos":[],"css":"x"}"#,
+        r#"{"blocos":[{"tipo":"disco","largo":"sim"}]}"#,
+    ] {
+        let r = w.pedir(Method::PUT, "/api/painel", Some(&c), ruim).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{ruim}");
+        assert_eq!(r.corpo, r#"{"erro":"painel inválido"}"#);
+    }
+    let grande = " ".repeat(5000);
+    let r = w.pedir(Method::PUT, "/api/painel", Some(&c), &grande).await;
+    assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(!w.bancada.dados.path().join("painel.json").exists());
 }

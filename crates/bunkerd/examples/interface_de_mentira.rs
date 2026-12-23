@@ -83,6 +83,7 @@ async fn main() {
         Arc::new(acesso::Acesso::new(dados.path())),
         web::Arquivos::carregar(&raiz.join("interface/dist"))
             .expect("rode antes: scripts/compilar-interface.sh"),
+        dados.path(),
     );
     let ouvinte = bunkerd::escutar(EnderecoLocal::na_porta(porta))
         .await

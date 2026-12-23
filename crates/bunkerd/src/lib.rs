@@ -5,6 +5,7 @@
 //! portas de verdade.
 
 pub mod apps;
+pub mod recursos;
 pub mod soquete;
 pub mod web;
 

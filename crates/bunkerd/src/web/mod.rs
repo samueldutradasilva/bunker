@@ -6,6 +6,7 @@
 //! nova na API local não aparece aqui sozinha.
 
 pub mod acesso;
+pub mod painel;
 
 use crate::Estado;
 use acesso::{Acesso, Recusa};
@@ -16,7 +17,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use bunker_core::api;
-use std::path::Path;
+use bunker_core::painel::Painel;
+use painel::Paineis;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// `__Host-`: o navegador só aceita com HTTPS, sem domínio e para o site
@@ -60,10 +63,16 @@ impl Arquivos {
 #[derive(Clone)]
 struct Web {
     acesso: Arc<Acesso>,
+    paineis: Arc<Paineis>,
+    dados: Arc<PathBuf>,
 }
 
-pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos) -> Router {
-    let web = Web { acesso };
+pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados: &Path) -> Router {
+    let web = Web {
+        acesso,
+        paineis: Arc::new(Paineis::new(dados)),
+        dados: Arc::new(dados.to_path_buf()),
+    };
     let com_login = Router::new()
         .route("/versao", get(crate::versao))
         .route("/apps", get(crate::instalados))
@@ -74,6 +83,10 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos) -> Rou
         .merge(
             Router::new()
                 .route("/sair", post(sair))
+                .route("/recursos", get(recursos))
+                .route("/painel", get(painel_atual).put(ajustar_painel))
+                .route("/painel/desfazer", post(desfazer_painel))
+                .route("/painel/padrao", post(painel_padrao))
                 .with_state(web.clone()),
         )
         // O que não existe também pede login: não conta a ninguém o que há aqui.
@@ -197,4 +210,50 @@ async fn sair(State(web): State<Web>, cabecalhos: HeaderMap) -> Response {
         web.acesso.sair(codigo);
     }
     (StatusCode::NO_CONTENT, cookie("", 0)).into_response()
+}
+
+async fn recursos(State(web): State<Web>) -> Response {
+    match crate::recursos::medir(&web.dados).await {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => {
+            tracing::error!("ao medir o servidor: {e}");
+            erro(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "não consegui medir o servidor",
+            )
+        }
+    }
+}
+
+async fn painel_atual(State(web): State<Web>) -> Json<Painel> {
+    Json(web.paineis.atual())
+}
+
+/// Lê o corpo como texto para a recusa não devolver o que foi mandado.
+async fn ajustar_painel(State(web): State<Web>, corpo: String) -> Response {
+    match serde_json::from_str::<Painel>(&corpo) {
+        Ok(novo) => painel_gravado(web.paineis.ajustar(novo)),
+        Err(_) => erro(StatusCode::BAD_REQUEST, "painel inválido"),
+    }
+}
+
+async fn desfazer_painel(State(web): State<Web>) -> Response {
+    painel_gravado(web.paineis.desfazer())
+}
+
+async fn painel_padrao(State(web): State<Web>) -> Response {
+    painel_gravado(web.paineis.voltar_ao_padrao())
+}
+
+fn painel_gravado(r: std::io::Result<Painel>) -> Response {
+    match r {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => {
+            tracing::error!("ao guardar o painel: {e}");
+            erro(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "não consegui guardar o painel",
+            )
+        }
+    }
 }

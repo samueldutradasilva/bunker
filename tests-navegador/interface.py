@@ -65,6 +65,34 @@ def main():
             assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
             pagina.screenshot(path=SAIDA / "celular.png", full_page=True)
 
+            # Medidas do servidor de verdade.
+            for nome in ["Processador", "Memória", "Disco"]:
+                expect(pagina.get_by_role("region", name=nome).locator(".numero")).to_contain_text("%")
+
+            # Arrumar: tirar, subir, desfazer. O aviso de problema não sai nunca.
+            blocos = lambda: pagina.locator(".bloco h2").all_inner_texts()
+            assert blocos() == ["Processador", "Memória", "Disco", "Apps instalados"]
+            pagina.get_by_role("button", name="Arrumar painel").click()
+            for nome in ["Processador", "Memória", "Disco", "Apps instalados"]:
+                pagina.get_by_role("checkbox", name=nome).click()
+                expect(pagina.get_by_role("region", name=nome)).to_have_count(0)
+            expect(pagina.get_by_role("alert").filter(has_text="Com problema: home-assistant")).to_be_visible()
+            expect(pagina.get_by_text("O painel está vazio")).to_be_visible()
+            pagina.get_by_role("button", name="Voltar ao padrão").click()
+            expect(pagina.locator(".bloco")).to_have_count(4)
+            pagina.get_by_role("button", name="Subir Apps instalados").click()
+            expect(pagina.locator(".bloco h2").nth(2)).to_have_text("Apps instalados")
+            pagina.get_by_role("button", name="Largura de Disco").click()
+            expect(pagina.get_by_role("region", name="Disco")).to_have_class("bloco largo")
+            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            alturas = [li.bounding_box()["height"] for li in pagina.locator(".arrumar li").all()]
+            assert max(alturas) < 70, "os botões de um bloco quebraram de linha"
+            pagina.screenshot(path=SAIDA / "arrumar.png", full_page=True)
+            pagina.get_by_role("button", name="Desfazer").click()
+            expect(pagina.get_by_role("region", name="Disco")).to_have_class("bloco")
+            pagina.reload()
+            expect(pagina.locator(".bloco h2").nth(2)).to_have_text("Apps instalados")
+
             cofre = pagina.locator("[data-app=vaultwarden]")
             expect(cofre).to_contain_text("Rodando")
             cofre.get_by_role("button", name="Parar").click()
@@ -77,6 +105,7 @@ def main():
             outra.set_viewport_size({"width": 1200, "height": 800})
             outra.goto(url)
             expect(outra.get_by_role("heading", name="Apps instalados")).to_be_visible()
+            expect(outra.locator(".numero").first).to_contain_text("%")
             outra.screenshot(path=SAIDA / "computador.png")
             outra.get_by_role("button", name="Sair").click()
             expect(outra.get_by_label("Senha")).to_be_visible()

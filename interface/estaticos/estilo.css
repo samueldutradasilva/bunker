@@ -11,9 +11,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--fundo); color: var(--texto); font: 1rem/1.5 system-ui, sans-serif; }
 header, main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
-header { display: flex; justify-content: space-between; align-items: center; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 h1 { font-size: 1.25rem; margin: 0; }
-h2 { font-size: 1.1rem; margin: 1rem 0 0.75rem; }
+h2 { font-size: 1.1rem; margin: 0.25rem 0 0.5rem; }
 p { margin: 0.25rem 0; }
 .abrindo { padding: 1rem; }
 .entrar { max-width: 22rem; padding-top: 18vh; }
@@ -25,9 +25,21 @@ button.leve { background: transparent; color: var(--cor); }
 button:disabled { opacity: 0.55; cursor: default; }
 :focus-visible { outline: 3px solid var(--cor); outline-offset: 2px; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.painel { display: grid; gap: 1.25rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+.bloco { min-width: 0; }
+.largo { grid-column: 1 / -1; }
+.numero { font-size: 1.75rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+meter { width: 100%; height: 0.75rem; }
+.arrumar { background: var(--folha); border: 1px solid var(--linha); border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem; }
+.arrumar ul { display: block; }
+.arrumar li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.35rem 0; }
+.arrumar li button { padding: 0 0.6rem; }
+.arrumar label { flex: 1 1 8rem; display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.arrumar input { width: 1.25rem; min-height: 1.25rem; accent-color: var(--cor); }
 .cartao { background: var(--folha); border: 1px solid var(--linha); border-radius: 0.5rem; padding: 1rem; min-width: 0; }
 .topo { display: flex; justify-content: space-between; gap: 0.5rem; }
-.botoes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.botoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.cartao .botoes { margin-top: 0.75rem; }
 .suave { color: var(--suave); font-size: 0.9rem; }
 .estado { color: var(--suave); }
 .rodando { color: var(--cor); }

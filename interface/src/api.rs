@@ -1,6 +1,7 @@
 //! Conversa com o `bunkerd`. Todo erro vira um texto pronto para a tela.
 
-use bunker_core::api::{AppInstalado, Entrada, Erro};
+use bunker_core::api::{AppInstalado, Entrada, Erro, Recursos};
+use bunker_core::painel::Painel;
 use gloo_net::http::{Request, Response};
 
 #[derive(Clone, PartialEq)]
@@ -39,12 +40,38 @@ pub async fn sair() -> Result<(), Falha> {
         .map(|_| ())
 }
 
-pub async fn apps() -> Result<Vec<AppInstalado>, Falha> {
-    conferir(Request::get("/api/apps").send().await)
+async fn ler<T: serde::de::DeserializeOwned>(
+    r: Result<Response, gloo_net::Error>,
+) -> Result<T, Falha> {
+    conferir(r)
         .await?
         .json()
         .await
         .map_err(|_| Falha::Mensagem("Não entendi a resposta do Bunker.".into()))
+}
+
+pub async fn apps() -> Result<Vec<AppInstalado>, Falha> {
+    ler(Request::get("/api/apps").send().await).await
+}
+
+pub async fn recursos() -> Result<Recursos, Falha> {
+    ler(Request::get("/api/recursos").send().await).await
+}
+
+pub async fn painel() -> Result<Painel, Falha> {
+    ler(Request::get("/api/painel").send().await).await
+}
+
+pub async fn ajustar_painel(novo: Painel) -> Result<Painel, Falha> {
+    let pedido = Request::put("/api/painel")
+        .json(&novo)
+        .map_err(|_| Falha::Mensagem("Não consegui montar o pedido.".into()))?;
+    ler(pedido.send().await).await
+}
+
+/// `desfazer` ou `padrao`.
+pub async fn voltar_painel(como: &str) -> Result<Painel, Falha> {
+    ler(Request::post(&format!("/api/painel/{como}")).send().await).await
 }
 
 /// `id` vem da lista do próprio Bunker, que só tem letras, números e hífen.
