@@ -227,92 +227,6 @@ pub fn resumir(conteineres: &[InfoConteiner], parado_pelo_dono: bool) -> EstadoD
     }
 }
 
-#[cfg(test)]
-mod testes {
-    use super::SituacaoDoConteiner::*;
-    use super::*;
-
-    fn c(nome: &str, situacao: SituacaoDoConteiner) -> InfoConteiner {
-        InfoConteiner {
-            nome: nome.into(),
-            situacao,
-        }
-    }
-
-    #[test]
-    fn todos_rodando_e_rodando() {
-        assert_eq!(
-            resumir(&[c("a", Rodando), c("b", Rodando)], false),
-            EstadoDoApp::Rodando
-        );
-    }
-
-    #[test]
-    fn um_reiniciando_em_laco_e_problema_mesmo_com_outros_bem() {
-        assert_eq!(
-            resumir(&[c("db", Rodando), c("web", Reiniciando)], false),
-            EstadoDoApp::ComProblema {
-                conteiner: "web".into()
-            }
-        );
-    }
-
-    #[test]
-    fn healthcheck_ruim_e_problema() {
-        assert_eq!(
-            resumir(&[c("web", Doente)], false),
-            EstadoDoApp::ComProblema {
-                conteiner: "web".into()
-            }
-        );
-    }
-
-    #[test]
-    fn saiu_com_erro_sem_o_dono_parar_e_problema() {
-        assert_eq!(
-            resumir(&[c("web", Parado { codigo: 1 })], false),
-            EstadoDoApp::ComProblema {
-                conteiner: "web".into()
-            }
-        );
-    }
-
-    #[test]
-    fn parado_pelo_dono_com_codigo_de_sinal_nao_e_problema() {
-        assert_eq!(
-            resumir(&[c("web", Parado { codigo: 137 })], true),
-            EstadoDoApp::Parado
-        );
-        assert_eq!(
-            resumir(&[c("web", Parado { codigo: 143 })], true),
-            EstadoDoApp::Parado
-        );
-    }
-
-    #[test]
-    fn parado_pelo_dono_mas_reiniciando_ainda_e_problema() {
-        assert_eq!(
-            resumir(&[c("web", Reiniciando)], true),
-            EstadoDoApp::ComProblema {
-                conteiner: "web".into()
-            }
-        );
-    }
-
-    #[test]
-    fn sem_conteineres_e_parado() {
-        assert_eq!(resumir(&[], false), EstadoDoApp::Parado);
-    }
-
-    #[test]
-    fn saida_limpa_e_parado() {
-        assert_eq!(
-            resumir(&[c("web", Parado { codigo: 0 })], false),
-            EstadoDoApp::Parado
-        );
-    }
-}
-
 /// Para testes: devolve contêineres e logs combinados, por projeto.
 #[derive(Default)]
 pub struct LeitorFalso {
@@ -422,5 +336,91 @@ impl LeitorDocker for LeitorFalso {
         let inicio = linhas.len().saturating_sub(n);
         let linhas = linhas.split_off(inicio);
         Box::pin(async move { Ok(linhas) })
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::SituacaoDoConteiner::*;
+    use super::*;
+
+    fn c(nome: &str, situacao: SituacaoDoConteiner) -> InfoConteiner {
+        InfoConteiner {
+            nome: nome.into(),
+            situacao,
+        }
+    }
+
+    #[test]
+    fn todos_rodando_e_rodando() {
+        assert_eq!(
+            resumir(&[c("a", Rodando), c("b", Rodando)], false),
+            EstadoDoApp::Rodando
+        );
+    }
+
+    #[test]
+    fn um_reiniciando_em_laco_e_problema_mesmo_com_outros_bem() {
+        assert_eq!(
+            resumir(&[c("db", Rodando), c("web", Reiniciando)], false),
+            EstadoDoApp::ComProblema {
+                conteiner: "web".into()
+            }
+        );
+    }
+
+    #[test]
+    fn healthcheck_ruim_e_problema() {
+        assert_eq!(
+            resumir(&[c("web", Doente)], false),
+            EstadoDoApp::ComProblema {
+                conteiner: "web".into()
+            }
+        );
+    }
+
+    #[test]
+    fn saiu_com_erro_sem_o_dono_parar_e_problema() {
+        assert_eq!(
+            resumir(&[c("web", Parado { codigo: 1 })], false),
+            EstadoDoApp::ComProblema {
+                conteiner: "web".into()
+            }
+        );
+    }
+
+    #[test]
+    fn parado_pelo_dono_com_codigo_de_sinal_nao_e_problema() {
+        assert_eq!(
+            resumir(&[c("web", Parado { codigo: 137 })], true),
+            EstadoDoApp::Parado
+        );
+        assert_eq!(
+            resumir(&[c("web", Parado { codigo: 143 })], true),
+            EstadoDoApp::Parado
+        );
+    }
+
+    #[test]
+    fn parado_pelo_dono_mas_reiniciando_ainda_e_problema() {
+        assert_eq!(
+            resumir(&[c("web", Reiniciando)], true),
+            EstadoDoApp::ComProblema {
+                conteiner: "web".into()
+            }
+        );
+    }
+
+    #[test]
+    fn sem_conteineres_e_parado() {
+        assert_eq!(resumir(&[], false), EstadoDoApp::Parado);
+    }
+
+    #[test]
+    fn saida_limpa_e_parado() {
+        assert_eq!(
+            resumir(&[c("web", Parado { codigo: 0 })], false),
+            EstadoDoApp::Parado
+        );
     }
 }
