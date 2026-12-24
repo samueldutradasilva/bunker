@@ -51,3 +51,4 @@ ul.simples { display: block; list-style: disc; padding-left: 1.25rem; }
 .problema { border: 1px solid var(--alerta); color: var(--alerta); border-radius: 0.375rem; padding: 0.5rem 0.75rem; }
 a { color: var(--cor); overflow-wrap: anywhere; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; max-height: 12rem; overflow: auto; margin: 0.5rem 0; }
+pre.log { max-height: 22rem; background: var(--fundo); padding: 0.5rem; border-radius: 0.375rem; }

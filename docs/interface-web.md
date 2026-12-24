@@ -27,4 +27,6 @@ Ver os apps instalados, iniciar, parar e reiniciar. Ver o uso de processador, me
 
 Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede do servidor, porque o Bunker só passou a guardar essa resposta agora.
 
+"Log" mostra as últimas 200 linhas do app e busca de novo a cada 2 segundos. Se você subir para ler, a tela não puxa de volta para o fim.
+
 Remover e ver segredos continuam só na linha de comando.
