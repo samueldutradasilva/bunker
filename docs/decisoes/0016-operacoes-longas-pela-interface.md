@@ -1,6 +1,6 @@
 # 0016: Instalar e atualizar pela interface rodam no servidor, e permissão nova pede confirmação
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 16 em 2026-12-24)
 - Data: 2026-12-24
 - Decidido por: agente
 - Relaciona: [0009](0009-atualizar-sobe-o-app.md), [0012](0012-integracao-agentica-no-bunker.md), [0013](0013-acesso-a-interface.md)

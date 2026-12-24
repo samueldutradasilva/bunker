@@ -9,6 +9,7 @@
 mod api;
 mod blocos;
 mod instalar;
+mod log;
 
 use api::Falha;
 use blocos::{Arrumar, Medida};
@@ -17,6 +18,7 @@ use bunker_core::painel::{Painel, TipoDeBloco};
 use instalar::{Andamento, Catalogo, Confirmar};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use log::{Log, TextoDoLog};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tela {
@@ -222,6 +224,7 @@ fn Apps(
     mudou: Callback<()>,
     aviso: RwSignal<Option<String>>,
 ) -> impl IntoView {
+    let log = Log::new(mudou);
     let vazio =
         move || apps.with(Vec::is_empty) && operacoes.with(Vec::is_empty) && aviso.get().is_none();
     // Operação de app que ainda não está na lista de instalados.
@@ -248,7 +251,7 @@ fn Apps(
             </For>
             // A chave é o app inteiro: mudou qualquer coisa nele, o cartão é refeito.
             <For each=move || apps.get() key=|a| format!("{a:?}") let:app>
-                <Cartao app operacoes mudou aviso />
+                <Cartao app operacoes log mudou aviso />
             </For>
         </ul>
         <Catalogo apps operacoes mudou aviso />
@@ -269,6 +272,7 @@ fn nome_do_estado(estado: &str) -> &'static str {
 fn Cartao(
     app: AppInstalado,
     operacoes: RwSignal<Vec<Operacao>>,
+    log: Log,
     mudou: Callback<()>,
     aviso: RwSignal<Option<String>>,
 ) -> impl IntoView {
@@ -337,6 +341,8 @@ fn Cartao(
             </Show>
         }
     });
+    let id_do_log = StoredValue::new(app.id.clone());
+    let log_aberto = move || id_do_log.with_value(|id| log.aberto(id));
     // Só vira link o que é mesmo um endereço HTTPS.
     let endereco = app.endereco.clone().filter(|e| e.starts_with("https://"));
     view! {
@@ -353,7 +359,20 @@ fn Cartao(
             {app.motivo.clone().map(|m| view! { <pre>{m}</pre> })}
             {move || operacao.get().map(|o| view! { <Andamento operacao=o mudou /> })}
             {atualizar}
-            <div class="botoes">{botoes}</div>
+            <div class="botoes">
+                {botoes}
+                <button
+                    class="leve"
+                    aria-label=format!("Log de {}", app.id)
+                    aria-expanded=move || log_aberto().to_string()
+                    on:click=move |_| id_do_log.with_value(|id| log.alternar(id))
+                >
+                    {move || if log_aberto() { "Fechar log" } else { "Log" }}
+                </button>
+            </div>
+            <Show when=log_aberto>
+                <TextoDoLog log id=id_do_log.get_value() />
+            </Show>
             <p class="suave" role="status">{move || fazendo.get().map(|f| format!("{f}…"))}</p>
         </li>
     }

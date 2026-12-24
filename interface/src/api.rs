@@ -1,6 +1,6 @@
 //! Conversa com o `bunkerd`. Todo erro vira um texto pronto para a tela.
 
-use bunker_core::api::{AppDoCatalogo, AppInstalado, Entrada, Erro, Operacao, Recursos};
+use bunker_core::api::{AppDoCatalogo, AppInstalado, Entrada, Erro, Logs, Operacao, Recursos};
 use bunker_core::manifesto::Permissao;
 use bunker_core::painel::Painel;
 use gloo_net::http::{Request, Response};
@@ -68,6 +68,12 @@ pub async fn catalogo() -> Result<Vec<AppDoCatalogo>, Falha> {
 pub async fn comecar(id: &str, acao: &str, permitir: &[Permissao]) -> Result<(), Falha> {
     let nomes: Vec<_> = permitir.iter().map(|p| p.nome()).collect();
     agir(id, &format!("{acao}?permitir={}", nomes.join(","))).await
+}
+
+/// O fim do log do app.
+pub async fn logs(id: &str) -> Result<Vec<String>, Falha> {
+    let r = Request::get(&format!("/api/apps/{id}/logs")).send().await;
+    ler::<Logs>(r).await.map(|l| l.linhas)
 }
 
 pub async fn dispensar(id: &str) -> Result<(), Falha> {

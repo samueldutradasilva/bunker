@@ -11,7 +11,7 @@ pub mod painel;
 
 use crate::Estado;
 use acesso::{Acesso, Recusa};
-use axum::extract::{Request, State};
+use axum::extract::{self, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -27,6 +27,9 @@ use std::sync::Arc;
 /// `__Host-`: o navegador só aceita com HTTPS, sem domínio e para o site
 /// inteiro, então outro endereço do tailnet não consegue plantar um igual.
 pub const COOKIE: &str = "__Host-bunker";
+
+/// Quantas linhas do fim do log a página mostra.
+const LINHAS_DE_LOG: usize = 200;
 
 /// Cada arquivo que a interface serve, e com que tipo. Nada além destes sai
 /// do disco, então não há caminho para manipular.
@@ -82,6 +85,7 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         .route("/apps/{id}/parar", post(crate::parar))
         .route("/apps/{id}/reiniciar", post(crate::reiniciar))
         .route("/catalogo", get(crate::catalogo))
+        .route("/apps/{id}/logs", get(logs))
         .with_state(estado.clone())
         .merge(operacoes::rotas(Operacoes::new(estado)))
         .merge(
@@ -214,6 +218,16 @@ async fn sair(State(web): State<Web>, cabecalhos: HeaderMap) -> Response {
         web.acesso.sair(codigo);
     }
     (StatusCode::NO_CONTENT, cookie("", 0)).into_response()
+}
+
+/// O fim do log de um app. Só o fim: o acompanhamento contínuo da API local
+/// ficaria aberto depois de a sessão acabar (decisão 0017).
+async fn logs(
+    State(estado): State<Estado>,
+    extract::Path(id): extract::Path<String>,
+) -> Result<Json<api::Logs>, crate::ErroApi> {
+    let linhas = estado.gerenciador.logs(&id, LINHAS_DE_LOG).await?;
+    Ok(Json(api::Logs { linhas }))
 }
 
 async fn recursos(State(web): State<Web>) -> Response {

@@ -83,9 +83,22 @@ async fn main() {
             tokio::time::sleep(std::time::Duration::from_millis(400)).await;
         }
     });
+    // O log do Vaultwarden cresce sozinho.
+    let quem_escreve = docker.clone();
+    tokio::spawn(async move {
+        let mut linhas: Vec<String> = (0..60).map(|n| format!("linha {n}")).collect();
+        loop {
+            linhas.push(format!("linha {}", linhas.len()));
+            let texto: Vec<&str> = linhas.iter().map(String::as_str).collect();
+            quem_escreve.definir_log("bunker-vaultwarden-1", &texto);
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    });
     let definir = move |id: &str, situacao: SituacaoDoConteiner| {
         let nome = format!("bunker-{id}-1");
-        docker.definir_log(&nome, &["<b>texto do app</b>", "erro: sem espaço em disco"]);
+        if id != "vaultwarden" {
+            docker.definir_log(&nome, &["<b>texto do app</b>", "erro: sem espaço em disco"]);
+        }
         docker.definir(
             &format!("bunker-{id}"),
             vec![InfoConteiner { nome, situacao }],

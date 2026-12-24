@@ -103,6 +103,35 @@ def main():
             cofre.get_by_role("button", name="Iniciar").click()
             expect(cofre).to_contain_text("Rodando")
 
+            # Log: acompanha o fim sozinho, para de rolar quando o dono sobe,
+            # e continua aberto quando o app reinicia.
+            cofre.get_by_role("button", name="Log de vaultwarden").click()
+            log = cofre.get_by_role("region", name="Log de vaultwarden")
+            expect(log).to_contain_text("linha 60")
+            falta = "e => e.scrollHeight - e.scrollTop - e.clientHeight"
+            pagina.wait_for_timeout(5_000)
+            assert log.evaluate(falta) < 24, "não acompanhou o fim"
+            pagina.screenshot(path=SAIDA / "log.png", full_page=True)
+            antes = log.inner_text()
+            log.evaluate("e => { e.scrollTop = 0 }")
+            pagina.wait_for_timeout(5_000)
+            assert log.inner_text() != antes, "o log parou"
+            assert log.evaluate("e => e.scrollTop") == 0, "tirou o dono de onde ele lia"
+            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            cofre.get_by_role("button", name="Parar").click()
+            expect(cofre).to_contain_text("Parado")
+            expect(log).to_be_visible()
+            cofre.get_by_role("button", name="Iniciar").click()
+            expect(cofre).to_contain_text("Rodando")
+            cofre.get_by_role("button", name="Log de vaultwarden").click()
+            expect(log).to_have_count(0)
+            # O que o app escreve aparece como texto também aqui.
+            casa = pagina.locator("[data-app=home-assistant]")
+            casa.get_by_role("button", name="Log de home-assistant").click()
+            expect(casa.locator("pre.log")).to_contain_text("<b>texto do app</b>")
+            assert casa.locator("pre b").count() == 0
+            casa.get_by_role("button", name="Log de home-assistant").click()
+
             # Atualizar: a versão nova pede algo que o dono nunca confirmou.
             casa = pagina.locator("[data-app=home-assistant]")
             casa.get_by_role("button", name="Atualizar home-assistant").click()

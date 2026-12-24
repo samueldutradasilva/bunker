@@ -157,6 +157,7 @@ async fn sem_sessao_nada_da_api_responde() {
         (Method::POST, "/api/apps/whoami/reiniciar"),
         (Method::POST, "/api/sair"),
         (Method::GET, "/api/catalogo"),
+        (Method::GET, "/api/apps/whoami/logs"),
         (Method::GET, "/api/operacoes"),
         (Method::POST, "/api/operacoes/whoami/dispensar"),
         (Method::POST, "/api/apps/segredo/instalar"),
@@ -208,6 +209,7 @@ async fn segredos_e_remover_nao_existem_nem_para_quem_entrou() {
         (Method::POST, "/api/apps/segredo/remover?apagar_dados=true"),
         (Method::POST, "/apps/whoami/instalar"),
         (Method::GET, "/apps"),
+        (Method::GET, "/apps/segredo/logs"),
         (Method::GET, "/apps/segredo/segredos"),
         (Method::GET, "/../acesso.json"),
         (Method::GET, "/acesso.json"),
@@ -594,4 +596,47 @@ async fn atualizar_pergunta_so_o_que_o_dono_ainda_nao_permitiu() {
     assert_eq!(w.postar(&c, atualizar).await.status, StatusCode::ACCEPTED);
     assert_eq!(w.fim_das_operacoes(&c).await, serde_json::json!([]));
     assert_ne!(w.ler(&c, "/api/apps").await[0]["versao"], "0.0.1");
+}
+
+#[tokio::test]
+async fn log_do_app_vem_como_texto_curto_e_nunca_fica_aberto() {
+    use bunkerd::apps::docker::{InfoConteiner, SituacaoDoConteiner};
+    let w = web();
+    let c = w.entrar().await;
+    assert_eq!(
+        w.pedir(Method::GET, "/api/apps/whoami/logs", Some(&c), "")
+            .await
+            .status,
+        StatusCode::CONFLICT,
+        "não instalado"
+    );
+    assert_eq!(
+        w.pedir(Method::GET, "/api/apps/nao-existe/logs", Some(&c), "")
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    w.bancada.post("/apps/whoami/instalar").await;
+    let conteiner = InfoConteiner {
+        nome: "w-1".into(),
+        situacao: SituacaoDoConteiner::Rodando,
+    };
+    w.bancada.docker.definir("bunker-whoami", vec![conteiner]);
+    let todas: Vec<String> = (0..500).map(|n| format!("linha {n}")).collect();
+    let todas: Vec<&str> = todas.iter().map(String::as_str).collect();
+    w.bancada.docker.definir_log("w-1", &todas);
+    // Quem pede para seguir, ou pede linhas demais, recebe o mesmo: um fim.
+    for q in ["", "?seguir=true", "?linhas=100000"] {
+        let pedido = async {
+            w.ler(&c, &format!("/api/apps/whoami/logs{q}")).await["linhas"]
+                .as_array()
+                .unwrap()
+                .clone()
+        };
+        let linhas = tokio::time::timeout(Duration::from_secs(5), pedido)
+            .await
+            .expect("a resposta não acabou");
+        assert_eq!(linhas.len(), 200, "{q}");
+        assert_eq!(linhas[199], "linha 499");
+    }
 }
