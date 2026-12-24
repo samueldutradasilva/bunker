@@ -17,6 +17,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use bunker_core::api::{self, AppDoCatalogo, Saude, Versao};
 use bunker_core::endereco::EnderecoLocal;
+use bunker_core::manifesto::Permissao;
 use futures_util::StreamExt;
 use std::sync::Arc;
 use tokio::net::{TcpListener, UnixListener};
@@ -93,6 +94,7 @@ async fn para_api(
     let situacao = g.situacao(&id, &app).await;
     api::AppInstalado {
         versao_disponivel: g.versao_disponivel(&id, &app.versao),
+        permissoes_novas: g.permissoes_novas(&id, &app),
         id,
         versao: app.versao,
         endereco: app.endereco,
@@ -102,27 +104,32 @@ async fn para_api(
     }
 }
 
+/// O que `instalar` e `atualizar` recebem.
 #[derive(serde::Deserialize)]
-struct PedidoDeInstalacao {
+struct Permitidas {
     /// Permissões confirmadas pelo dono, separadas por vírgula
     /// (`?permitir=rede-do-host`). Nome desconhecido não confirma nada.
     #[serde(default)]
     permitir: String,
 }
 
+impl Permitidas {
+    fn lista(&self) -> Vec<Permissao> {
+        self.permitir
+            .split(',')
+            .filter_map(|n| Permissao::pelo_nome(n.trim()))
+            .collect()
+    }
+}
+
 async fn instalar(
     State(estado): State<Estado>,
     Path(id): Path<String>,
-    axum::extract::Query(pedido): axum::extract::Query<PedidoDeInstalacao>,
+    axum::extract::Query(pedido): axum::extract::Query<Permitidas>,
 ) -> Result<Json<api::AppInstalado>, ErroApi> {
-    let permitidas: Vec<_> = pedido
-        .permitir
-        .split(',')
-        .filter_map(|n| bunker_core::manifesto::Permissao::pelo_nome(n.trim()))
-        .collect();
     let app = estado
         .gerenciador
-        .instalar_permitindo(&id, &permitidas)
+        .instalar_permitindo(&id, &pedido.lista())
         .await?;
     tracing::info!("app {id} {} instalado", app.versao);
     Ok(Json(para_api(&estado.gerenciador, id, app).await))
@@ -174,8 +181,9 @@ async fn segredos(
 async fn atualizar(
     State(estado): State<Estado>,
     Path(id): Path<String>,
+    axum::extract::Query(pedido): axum::extract::Query<Permitidas>,
 ) -> Result<Json<api::AppInstalado>, ErroApi> {
-    let app = estado.gerenciador.atualizar(&id).await?;
+    let app = estado.gerenciador.atualizar(&id, &pedido.lista()).await?;
     tracing::info!("app {id} atualizado para {}", app.versao);
     Ok(Json(para_api(&estado.gerenciador, id, app).await))
 }

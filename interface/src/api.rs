@@ -1,6 +1,7 @@
 //! Conversa com o `bunkerd`. Todo erro vira um texto pronto para a tela.
 
-use bunker_core::api::{AppInstalado, Entrada, Erro, Recursos};
+use bunker_core::api::{AppDoCatalogo, AppInstalado, Entrada, Erro, Operacao, Recursos};
+use bunker_core::manifesto::Permissao;
 use bunker_core::painel::Painel;
 use gloo_net::http::{Request, Response};
 
@@ -52,6 +53,26 @@ async fn ler<T: serde::de::DeserializeOwned>(
 
 pub async fn apps() -> Result<Vec<AppInstalado>, Falha> {
     ler(Request::get("/api/apps").send().await).await
+}
+
+pub async fn operacoes() -> Result<Vec<Operacao>, Falha> {
+    ler(Request::get("/api/operacoes").send().await).await
+}
+
+pub async fn catalogo() -> Result<Vec<AppDoCatalogo>, Falha> {
+    ler(Request::get("/api/catalogo").send().await).await
+}
+
+/// `instalar` ou `atualizar`. Volta assim que começa; o andamento está em
+/// `operacoes`.
+pub async fn comecar(id: &str, acao: &str, permitir: &[Permissao]) -> Result<(), Falha> {
+    let nomes: Vec<_> = permitir.iter().map(|p| p.nome()).collect();
+    agir(id, &format!("{acao}?permitir={}", nomes.join(","))).await
+}
+
+pub async fn dispensar(id: &str) -> Result<(), Falha> {
+    let pedido = Request::post(&format!("/api/operacoes/{id}/dispensar"));
+    conferir(pedido.send().await).await.map(|_| ())
 }
 
 pub async fn recursos() -> Result<Recursos, Falha> {

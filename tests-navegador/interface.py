@@ -73,6 +73,9 @@ def main():
             blocos = lambda: pagina.locator(".bloco h2").all_inner_texts()
             assert blocos() == ["Processador", "Memória", "Disco", "Apps instalados"]
             pagina.get_by_role("button", name="Arrumar painel").click()
+            # A busca de cada 5 s não pode fechar o que o dono abriu.
+            pagina.wait_for_timeout(6_000)
+            expect(pagina.get_by_role("region", name="Arrumar painel")).to_be_visible()
             for nome in ["Processador", "Memória", "Disco", "Apps instalados"]:
                 pagina.get_by_role("checkbox", name=nome).click()
                 expect(pagina.get_by_role("region", name=nome)).to_have_count(0)
@@ -99,6 +102,47 @@ def main():
             expect(cofre).to_contain_text("Parado")
             cofre.get_by_role("button", name="Iniciar").click()
             expect(cofre).to_contain_text("Rodando")
+
+            # Atualizar: a versão nova pede algo que o dono nunca confirmou.
+            casa = pagina.locator("[data-app=home-assistant]")
+            casa.get_by_role("button", name="Atualizar home-assistant").click()
+            expect(casa.get_by_text("usa a rede do servidor diretamente")).to_be_visible()
+            pagina.screenshot(path=SAIDA / "permissao.png", full_page=True)
+            casa.get_by_role("button", name="Cancelar").click()
+            expect(casa).not_to_contain_text("usa a rede")
+            expect(casa).to_contain_text("Versão 2026.1.0")
+
+            # Instalar: a primeira tentativa falha e diz por quê; a segunda vai,
+            # mesmo com a página fechada no meio.
+            pagina.get_by_role("button", name="Instalar um app").click()
+            oferta = pagina.locator("[data-oferta]")
+            expect(oferta).to_have_count(1)
+            assert oferta.get_attribute("data-oferta") == "escuta"
+            app = pagina.locator("[data-app=escuta]")
+            for tentativa in range(2):
+                oferta.get_by_role("button", name="Instalar Escuta").click()
+                if tentativa == 0:
+                    pagina.screenshot(path=SAIDA / "instalar.png", full_page=True)
+                    assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+                oferta.get_by_role("button", name="Instalar", exact=True).click()
+                expect(app).to_contain_text("Instalando…")
+                if tentativa == 0:
+                    expect(app).to_contain_text("A instalação falhou.")
+                    pagina.screenshot(path=SAIDA / "falhou.png", full_page=True)
+                    app.get_by_role("button", name="Dispensar aviso").click()
+                    expect(app).to_have_count(0)
+            pagina.goto("about:blank")
+            time.sleep(1)
+            pagina.goto(url)
+            expect(app).to_contain_text("Rodando")
+            pagina.get_by_role("button", name="Instalar um app").click()
+            expect(pagina.get_by_text("Todos os apps do catálogo já estão aqui.")).to_be_visible()
+
+            casa.get_by_role("button", name="Atualizar home-assistant").click()
+            casa.get_by_role("button", name="Permitir e atualizar").click()
+            expect(casa).to_contain_text("Atualizando…")
+            expect(casa).not_to_contain_text("2026.1.0")
+            expect(casa.get_by_role("button", name="Atualizar home-assistant")).to_have_count(0)
 
             # Recarregar mantém a sessão; sair vale também para a outra aba.
             outra = pagina.context.new_page()

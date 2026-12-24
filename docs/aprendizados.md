@@ -54,3 +54,12 @@ O `cargo audit` acusa o `paste` 1.0.15 como sem manutenção (RUSTSEC-2024-0436)
 
 ## O alvo WebAssembly tem de ser da mesma versão do Rust (2026-12-23)
 Onde `rustup target add wasm32-unknown-unknown` é bloqueado pela rede, o Ubuntu tem `rustc-1.97`, `cargo-1.97` e `libstd-rust-1.97-dev-wasm32`. O Rust do Ubuntu fica em `/usr/lib/rust-1.97/bin`; pôr essa pasta no começo do `PATH` só para compilar a interface.
+
+## O nome do Service no Tailscale vai sem `svc:` (2026-12-24)
+No painel, o campo de nome já põe `svc:`. Quem escreve `svc:bunker` cria o `svc:svc-bunker`, e o endereço não existe (`ERR_NAME_NOT_RESOLVED`). Para saber se a máquina foi aprovada, procure o nome dentro de `service-host`: `tailscale status --json | grep -A 3 '"svc:bunker": \['`. O endereço que aparece junto de `"Name": "svc:bunker"` só diz que o Service existe. Se a regra de `autoApprovers` entrou depois da publicação, publique de novo (`tailscale serve clear svc:<nome>` e `serve`).
+
+## Sinal do Leptos avisa até com o mesmo valor (2026-12-24)
+`tela.set(Tela::Painel)` a cada 5 s refazia a página inteira e fechava o "Arrumar painel" sozinho. `RwSignal::set` sempre avisa; para reagir só à mudança, leia por um `Memo`. O teste no navegador agora espera 6 s com o painel aberto.
+
+## Teste que cria processo não divide arquivo com teste de socket (2026-12-24)
+`religa_sobre_o_resto_antigo…` falhou uma vez no CI: entre criar o processo e trocar de programa, o filho segura cópias dos sockets do pai, então o socket "fechado" ainda atendia. Reproduzido com um laço que cria processos sem parar. O Rust roda os testes de um arquivo no mesmo processo; arquivos separados rodam um de cada vez.

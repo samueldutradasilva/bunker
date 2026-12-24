@@ -17,3 +17,4 @@
 | 0013 | Interface em porta própria, senha definida no servidor, só pelo Tailscale | agente | 2026-12-23 | proposta | — |
 | 0014 | Interface montada com `wasm-bindgen`, sem o Trunk | agente | 2026-12-23 | proposta | — |
 | 0015 | API local num socket Unix, para o root e o grupo `bunker-dono` | usuário, por proposta do agente | 2026-12-23 | aceita | — |
+| 0016 | Instalar e atualizar pela interface rodam no servidor; permissão nova na atualização pede confirmação | agente | 2026-12-24 | proposta | — |

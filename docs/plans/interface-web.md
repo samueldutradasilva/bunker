@@ -6,11 +6,11 @@
 
 | Fatia | Entrega | Bloqueada por | Situação |
 |---|---|---|---|
-| I1 | Login, lista de apps com estado e endereço, iniciar, parar e reiniciar | nenhuma | em PR |
-| I2 | Publicar a interface no Tailscale na VM e usar do celular | I1, dono na VM | |
-| I3 | API local fechada para os apps: só a CLI e a interface alcançam | I1 | em PR (decisão 0015) |
-| I4 | Processador, memória e disco, em blocos que o dono arruma, com desfazer | I1 | em PR |
-| I5 | Catálogo: instalar, com o aviso de permissões, e atualizar | I1 | |
+| I1 | Login, lista de apps com estado e endereço, iniciar, parar e reiniciar | nenhuma | pronta |
+| I2 | Publicar a interface no Tailscale na VM e usar do celular | I1, dono na VM | pronta: aberta do celular do dono em 2026-12-24 |
+| I3 | API local fechada para os apps: só a CLI e a interface alcançam | I1 | pronta (decisão 0015) |
+| I4 | Processador, memória e disco, em blocos que o dono arruma, com desfazer | I1 | pronta |
+| I5 | Catálogo: instalar, com o aviso de permissões, e atualizar | I1 | em PR (decisão 0016) |
 | I6 | Logs ao vivo | I1 | |
 | I7 | Remover, com a escolha dos dados | I5 | |
 

@@ -8,7 +8,7 @@ O `bunkerd` atende a interface em `127.0.0.1:7172`. Quem a leva ao celular, com 
    ```
    sudo -u bunker bunkerd --dados /var/lib/bunker senha
    ```
-2. No painel do Tailscale, crie o Service `svc:bunker` e autorize a máquina, como nos apps (`docs/vm-de-testes.md`).
+2. No painel do Tailscale, crie o Service com o nome `bunker`, sem `svc:` na frente (o Tailscale põe sozinho), e autorize a máquina, como nos apps (`docs/vm-de-testes.md`).
 3. Publique:
    ```
    sudo -u bunker tailscale serve --service=svc:bunker --https=443 127.0.0.1:7172
@@ -23,4 +23,8 @@ Ver os apps instalados, iniciar, parar e reiniciar. Ver o uso de processador, me
 
 "Arrumar painel" escolhe os blocos, a ordem e a largura, e vale para todos os seus aparelhos. "Desfazer" volta a última mudança. O aviso de app com problema aparece sempre.
 
-Instalar, atualizar, remover e ver segredos continuam só na linha de comando.
+"Instalar um app" abre o catálogo. "Atualizar para…" aparece no app quando há versão nova. Os dois pedem confirmação, mostram a permissão especial que o app pede e avisam quando há menos de 5 GB livres. A operação roda no servidor: dá para fechar a página. Se falhar, o motivo fica na tela até você dispensar ou tentar de novo.
+
+Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede do servidor, porque o Bunker só passou a guardar essa resposta agora.
+
+Remover e ver segredos continuam só na linha de comando.

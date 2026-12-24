@@ -48,7 +48,12 @@ enum ComandoApps {
     },
     /// Atualiza um app para a versão do catálogo. Se falhar, ele volta
     /// para a versão anterior.
-    Atualizar { id: String },
+    Atualizar {
+        id: String,
+        /// Confirma permissões especiais que a versão nova pede a mais.
+        #[arg(long, value_delimiter = ',')]
+        permitir: Vec<String>,
+    },
     /// Mostra as senhas e chaves que o Bunker gerou para o app.
     Segredo { id: String },
     /// Mostra o log de um app.
@@ -102,11 +107,11 @@ async fn main() -> ExitCode {
             })
         }
         Comando::Apps {
-            comando: Some(ComandoApps::Atualizar { id }),
+            comando: Some(ComandoApps::Atualizar { id, permitir }),
         } => {
             println!("Atualizando {id}. Baixar a versão nova pode levar alguns minutos...");
             cliente
-                .atualizar(&id)
+                .atualizar(&id, &permitir)
                 .await
                 .map(|app| println!("{} atualizado para {}.", app.id, app.versao))
         }

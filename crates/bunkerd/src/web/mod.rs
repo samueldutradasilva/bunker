@@ -6,6 +6,7 @@
 //! nova na API local não aparece aqui sozinha.
 
 pub mod acesso;
+pub mod operacoes;
 pub mod painel;
 
 use crate::Estado;
@@ -18,6 +19,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use bunker_core::api;
 use bunker_core::painel::Painel;
+use operacoes::Operacoes;
 use painel::Paineis;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -79,7 +81,9 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         .route("/apps/{id}/iniciar", post(crate::iniciar))
         .route("/apps/{id}/parar", post(crate::parar))
         .route("/apps/{id}/reiniciar", post(crate::reiniciar))
-        .with_state(estado)
+        .route("/catalogo", get(crate::catalogo))
+        .with_state(estado.clone())
+        .merge(operacoes::rotas(Operacoes::new(estado)))
         .merge(
             Router::new()
                 .route("/sair", post(sair))
