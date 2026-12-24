@@ -45,8 +45,13 @@ pub enum ErroApp {
     JaAtualizado { id: String, versao: String },
     #[error("a atualização falhou e o app continua na versão {versao}: {motivo}")]
     AtualizacaoDesfeita { versao: String, motivo: String },
-    #[error("{}", explicar_permissoes(id, faltam))]
-    PermissaoNaoConfirmada { id: String, faltam: Vec<Permissao> },
+    #[error("{}", explicar_permissoes(id, etapa, faltam))]
+    PermissaoNaoConfirmada {
+        id: String,
+        /// `instalar` ou `atualizar`.
+        etapa: &'static str,
+        faltam: Vec<Permissao>,
+    },
     #[error("o app \"{id}\" foi removido, mas os dados não puderam ser apagados: {motivo}")]
     DadosNaoApagados { id: String, motivo: String },
     #[error(
@@ -181,32 +186,14 @@ impl Gerenciador {
         id: &str,
         permitidas: &[Permissao],
     ) -> Result<AppInstalado, ErroApp> {
-        let manifesto = self
-            .catalogo
-            .obter(id)
-            .ok_or_else(|| ErroApp::ForaDoCatalogo(id.into()))?
-            .clone();
-        let faltam: Vec<Permissao> = manifesto
-            .metadados
-            .permissoes
-            .iter()
-            .copied()
-            .filter(|p| !permitidas.contains(p))
-            .collect();
-        if !faltam.is_empty() {
-            return Err(ErroApp::PermissaoNaoConfirmada {
-                id: id.into(),
-                faltam,
-            });
-        }
+        let manifesto = self.do_catalogo(id)?;
+        conferir_permissoes(manifesto, "instalar", permitidas)?;
         let _trava = self.travar(id)?;
-        if self.instalados().await?.apps.contains_key(id) {
-            return Err(ErroApp::JaInstalado(id.into()));
-        }
+        self.conferir_instalacao(id, permitidas).await?;
 
         let dados = self.pastas.dados(id);
         let dados_ja_existiam = std::fs::symlink_metadata(&dados).is_ok();
-        let resultado = self.preparar_e_subir(id, &manifesto).await;
+        let resultado = self.preparar_e_subir(id, manifesto).await;
         if let Err(erro) = resultado {
             self.desfazer(id, dados_ja_existiam).await;
             return Err(erro);
@@ -218,12 +205,63 @@ impl Gerenciador {
             endereco,
             aviso,
             parado: false,
+            permissoes: manifesto.metadados.permissoes.clone(),
         };
         self.alterar_estado(|e| {
             e.apps.insert(id.into(), instalado.clone());
         })
         .await?;
         Ok(instalado)
+    }
+
+    /// Diz se dá para instalar, sem mexer em nada. A interface usa para
+    /// recusar na hora, antes de deixar a instalação rodando.
+    pub async fn conferir_instalacao(
+        &self,
+        id: &str,
+        permitidas: &[Permissao],
+    ) -> Result<(), ErroApp> {
+        conferir_permissoes(self.do_catalogo(id)?, "instalar", permitidas)?;
+        if self.instalados().await?.apps.contains_key(id) {
+            return Err(ErroApp::JaInstalado(id.into()));
+        }
+        Ok(())
+    }
+
+    /// Diz se dá para atualizar, sem mexer em nada, e devolve o app como
+    /// está agora. O que o dono já permitiu a este app não se pergunta de novo.
+    pub async fn conferir_atualizacao(
+        &self,
+        id: &str,
+        permitidas: &[Permissao],
+    ) -> Result<AppInstalado, ErroApp> {
+        let manifesto = self.do_catalogo(id)?;
+        let Some(atual) = self.instalados().await?.apps.remove(id) else {
+            return Err(ErroApp::NaoInstalado(id.into()));
+        };
+        if atual.versao == manifesto.metadados.versao {
+            return Err(ErroApp::JaAtualizado {
+                id: id.into(),
+                versao: atual.versao,
+            });
+        }
+        let todas = [permitidas, &atual.permissoes].concat();
+        conferir_permissoes(manifesto, "atualizar", &todas)?;
+        Ok(atual)
+    }
+
+    /// O que a versão do catálogo pede e o dono ainda não permitiu.
+    pub fn permissoes_novas(&self, id: &str, app: &AppInstalado) -> Vec<Permissao> {
+        match self.catalogo.obter(id) {
+            Some(m) if m.metadados.versao != app.versao => que_faltam(m, &app.permissoes),
+            _ => vec![],
+        }
+    }
+
+    fn do_catalogo(&self, id: &str) -> Result<&Manifesto, ErroApp> {
+        self.catalogo
+            .obter(id)
+            .ok_or_else(|| ErroApp::ForaDoCatalogo(id.into()))
     }
 
     /// Publica o endereço HTTPS do app. Nunca derruba a operação: sem
@@ -246,28 +284,22 @@ impl Gerenciador {
     /// Atualiza o app para a versão do catálogo. Se baixar ou subir a
     /// versão nova falhar, volta o compose anterior e sobe de novo: o app
     /// continua na versão de antes, rodando.
-    pub async fn atualizar(&self, id: &str) -> Result<AppInstalado, ErroApp> {
-        let manifesto = self
-            .catalogo
-            .obter(id)
-            .ok_or_else(|| ErroApp::ForaDoCatalogo(id.into()))?
-            .clone();
+    ///
+    /// Se a versão nova pedir uma permissão que o dono nunca deu a este app,
+    /// ela precisa estar em `permitidas`, ou nada roda.
+    pub async fn atualizar(
+        &self,
+        id: &str,
+        permitidas: &[Permissao],
+    ) -> Result<AppInstalado, ErroApp> {
+        let manifesto = self.do_catalogo(id)?;
         let _trava = self.travar(id)?;
-        let estado = self.instalados().await?;
-        let Some(atual) = estado.apps.get(id).cloned() else {
-            return Err(ErroApp::NaoInstalado(id.into()));
-        };
-        if atual.versao == manifesto.metadados.versao {
-            return Err(ErroApp::JaAtualizado {
-                id: id.into(),
-                versao: atual.versao,
-            });
-        }
+        let atual = self.conferir_atualizacao(id, permitidas).await?;
         // O manifesto novo já passou pelo validador quando o catálogo foi
         // carregado: um manifesto recusado nem chega aqui.
         let arquivo = self.pastas.compose(id).join(ARQUIVO_COMPOSE);
         let anterior = std::fs::read_to_string(&arquivo).map_err(ErroPasta::Io)?;
-        if let Err(erro) = self.preparar_e_subir(id, &manifesto).await {
+        if let Err(erro) = self.preparar_e_subir(id, manifesto).await {
             tracing::warn!(
                 "{id}: atualização falhou, voltando para {}: {erro}",
                 atual.versao
@@ -300,6 +332,7 @@ impl Gerenciador {
             endereco,
             aviso,
             parado: false,
+            permissoes: manifesto.metadados.permissoes.clone(),
         };
         self.alterar_estado(|e| {
             e.apps.insert(id.into(), novo.clone());
@@ -704,14 +737,35 @@ fn ultimas_linhas(texto: &str, n: usize) -> String {
     linhas[linhas.len().saturating_sub(n)..].join("\n")
 }
 
-fn explicar_permissoes(id: &str, faltam: &[Permissao]) -> String {
+fn que_faltam(manifesto: &Manifesto, permitidas: &[Permissao]) -> Vec<Permissao> {
+    let pedidas = manifesto.metadados.permissoes.iter().copied();
+    pedidas.filter(|p| !permitidas.contains(p)).collect()
+}
+
+fn conferir_permissoes(
+    manifesto: &Manifesto,
+    etapa: &'static str,
+    permitidas: &[Permissao],
+) -> Result<(), ErroApp> {
+    let faltam = que_faltam(manifesto, permitidas);
+    if faltam.is_empty() {
+        return Ok(());
+    }
+    Err(ErroApp::PermissaoNaoConfirmada {
+        id: manifesto.metadados.id.clone(),
+        etapa,
+        faltam,
+    })
+}
+
+fn explicar_permissoes(id: &str, etapa: &str, faltam: &[Permissao]) -> String {
     let lista: Vec<String> = faltam
         .iter()
         .map(|p| format!("{} ({})", p.nome(), p.explicacao()))
         .collect();
     let nomes: Vec<&str> = faltam.iter().map(|p| p.nome()).collect();
     format!(
-        "o app \"{id}\" pede permissões especiais: {}. Para instalar mesmo assim: bunker apps instalar {id} --permitir {}",
+        "o app \"{id}\" pede permissões especiais: {}. Para {etapa} mesmo assim: bunker apps {etapa} {id} --permitir {}",
         lista.join("; "),
         nomes.join(",")
     )

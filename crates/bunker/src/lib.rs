@@ -85,12 +85,11 @@ impl Cliente {
         id: &str,
         permitir: &[String],
     ) -> Result<api::AppInstalado, ErroCliente> {
-        let mut caminho = format!("/apps/{}/instalar", caminho_seguro(id));
-        if !permitir.is_empty() {
-            let lista: Vec<String> = permitir.iter().map(|p| caminho_seguro(p)).collect();
-            caminho.push_str(&format!("?permitir={}", lista.join(",")));
-        }
-        self.pedir(reqwest::Method::POST, &caminho).await
+        self.pedir(
+            reqwest::Method::POST,
+            &caminho_permitindo(id, "instalar", permitir),
+        )
+        .await
     }
 
     /// Ação sem resposta: `iniciar`, `parar` ou `reiniciar`.
@@ -103,10 +102,15 @@ impl Cliente {
         .map(|_| ())
     }
 
-    pub async fn atualizar(&self, id: &str) -> Result<api::AppInstalado, ErroCliente> {
+    /// Atualiza confirmando as permissões que a versão nova pede a mais.
+    pub async fn atualizar(
+        &self,
+        id: &str,
+        permitir: &[String],
+    ) -> Result<api::AppInstalado, ErroCliente> {
         self.pedir(
             reqwest::Method::POST,
-            &format!("/apps/{}/atualizar", caminho_seguro(id)),
+            &caminho_permitindo(id, "atualizar", permitir),
         )
         .await
     }
@@ -236,6 +240,15 @@ fn sem_permissao(erro: &reqwest::Error) -> bool {
     false
 }
 
+fn caminho_permitindo(id: &str, acao: &str, permitir: &[String]) -> String {
+    let lista: Vec<String> = permitir.iter().map(|p| caminho_seguro(p)).collect();
+    format!(
+        "/apps/{}/{acao}?permitir={}",
+        caminho_seguro(id),
+        lista.join(",")
+    )
+}
+
 /// O id vai no caminho da URL: troca qualquer caractere fora de
 /// `[a-z0-9-]` pelo código `%XX`, para que `/` ou `?` não mudem a rota.
 fn caminho_seguro(id: &str) -> String {
@@ -320,6 +333,7 @@ mod testes {
                 estado: "rodando".into(),
                 motivo: None,
                 versao_disponivel: Some("0.2.0".into()),
+                permissoes_novas: vec![],
             },
             bunker_core::api::AppInstalado {
                 id: "vaultwarden".into(),
@@ -329,6 +343,7 @@ mod testes {
                 estado: "com-problema".into(),
                 motivo: Some("vw-1: erro 1\nerro 2".into()),
                 versao_disponivel: None,
+                permissoes_novas: vec![],
             },
         ];
         assert_eq!(

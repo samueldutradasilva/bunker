@@ -33,7 +33,10 @@ struct Resposta {
 }
 
 fn web() -> Web {
-    let bancada = comum::bancada_de_teste();
+    web_com(comum::bancada_de_teste())
+}
+
+fn web_com(bancada: comum::Bancada) -> Web {
     let pasta = tempfile::tempdir().unwrap();
     for nome in NOMES {
         std::fs::write(pasta.path().join(nome), nome).unwrap();
@@ -153,6 +156,11 @@ async fn sem_sessao_nada_da_api_responde() {
         (Method::POST, "/api/apps/whoami/iniciar"),
         (Method::POST, "/api/apps/whoami/reiniciar"),
         (Method::POST, "/api/sair"),
+        (Method::GET, "/api/catalogo"),
+        (Method::GET, "/api/operacoes"),
+        (Method::POST, "/api/operacoes/whoami/dispensar"),
+        (Method::POST, "/api/apps/segredo/instalar"),
+        (Method::POST, "/api/apps/whoami/atualizar"),
         (Method::GET, "/api/recursos"),
         (Method::GET, "/api/painel"),
         (Method::PUT, "/api/painel"),
@@ -198,7 +206,7 @@ async fn segredos_e_remover_nao_existem_nem_para_quem_entrou() {
     for (metodo, caminho) in [
         (Method::GET, "/api/apps/segredo/segredos"),
         (Method::POST, "/api/apps/segredo/remover?apagar_dados=true"),
-        (Method::POST, "/api/apps/segredo/instalar"),
+        (Method::POST, "/apps/whoami/instalar"),
         (Method::GET, "/apps"),
         (Method::GET, "/apps/segredo/segredos"),
         (Method::GET, "/../acesso.json"),
@@ -411,4 +419,179 @@ async fn painel_fora_do_catalogo_e_recusado_sem_mudar_nada() {
     let r = w.pedir(Method::PUT, "/api/painel", Some(&c), &grande).await;
     assert_eq!(r.status, StatusCode::PAYLOAD_TOO_LARGE);
     assert!(!w.bancada.dados.path().join("painel.json").exists());
+}
+
+impl Web {
+    async fn postar(&self, c: &str, caminho: &str) -> Resposta {
+        self.pedir(Method::POST, caminho, Some(c), "").await
+    }
+
+    async fn ler(&self, c: &str, caminho: &str) -> serde_json::Value {
+        let r = self.pedir(Method::GET, caminho, Some(c), "").await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.corpo);
+        serde_json::from_str(&r.corpo).unwrap()
+    }
+
+    /// Espera as operações em andamento acabarem e devolve as que falharam.
+    async fn fim_das_operacoes(&self, c: &str) -> serde_json::Value {
+        for _ in 0..500 {
+            let lista = self.ler(c, "/api/operacoes").await;
+            if lista
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|o| !o["erro"].is_null())
+            {
+                return lista;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("a operação não acabou");
+    }
+
+    /// Finge que o app foi instalado numa versão antiga, com `permissoes`
+    /// confirmadas (`None`: o estado é de antes de o campo existir).
+    fn envelhecer(&self, id: &str, permissoes: Option<&[&str]>) {
+        let arquivo = self.bancada.dados.path().join("estado.json");
+        let mut e: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
+        e["apps"][id]["versao"] = "0.0.1".into();
+        match permissoes {
+            Some(p) => e["apps"][id]["permissoes"] = p.into(),
+            None => {
+                e["apps"][id].as_object_mut().unwrap().remove("permissoes");
+            }
+        }
+        std::fs::write(&arquivo, e.to_string()).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn instalar_responde_logo_e_segue_sem_depender_da_conexao() {
+    let w = web();
+    let c = w.entrar().await;
+    let porteira = w.bancada.executor.segurar();
+    // A resposta volta com o Docker ainda parado no primeiro comando.
+    let r = w.postar(&c, "/api/apps/whoami/instalar").await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.corpo);
+    assert_eq!(
+        w.ler(&c, "/api/operacoes").await,
+        serde_json::json!([{"app": "whoami", "tipo": "instalar", "erro": null}])
+    );
+    // Segundo toque no botão, ou aviso dispensado cedo: a operação fica.
+    let r = w.postar(&c, "/api/apps/whoami/instalar").await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    w.postar(&c, "/api/operacoes/whoami/dispensar").await;
+    assert_eq!(
+        w.ler(&c, "/api/operacoes").await.as_array().unwrap().len(),
+        1
+    );
+    porteira.add_permits(100);
+    assert_eq!(w.fim_das_operacoes(&c).await, serde_json::json!([]));
+    assert_eq!(w.ler(&c, "/api/apps").await[0]["id"], "whoami");
+    let r = w.postar(&c, "/api/apps/whoami/instalar").await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "já está instalado");
+}
+
+#[tokio::test]
+async fn instalacao_que_falha_deixa_o_motivo_ate_dispensar_ou_tentar_de_novo() {
+    let w = web();
+    let c = w.entrar().await;
+    for sair in ["dispensar", "tentar"] {
+        w.bancada.executor.falhar_uma_vez(" pull");
+        let r = w.postar(&c, "/api/apps/whoami/instalar").await;
+        assert_eq!(r.status, StatusCode::ACCEPTED);
+        let falhas = w.fim_das_operacoes(&c).await;
+        let erro = falhas[0]["erro"].as_str().unwrap();
+        assert!(erro.contains("baixar as imagens"), "{erro}");
+        assert_eq!(w.ler(&c, "/api/apps").await, serde_json::json!([]));
+        if sair == "dispensar" {
+            w.postar(&c, "/api/operacoes/whoami/dispensar").await;
+        } else {
+            w.postar(&c, "/api/apps/whoami/instalar").await;
+        }
+        assert_eq!(w.fim_das_operacoes(&c).await, serde_json::json!([]));
+    }
+    assert_eq!(w.ler(&c, "/api/apps").await[0]["id"], "whoami");
+}
+
+#[tokio::test]
+async fn permissao_especial_so_com_confirmacao_e_fora_do_catalogo_nunca() {
+    let w = web_com(comum::bancada());
+    let c = w.entrar().await;
+    let catalogo = w.ler(&c, "/api/catalogo").await;
+    let ha = catalogo.as_array().unwrap().iter();
+    let ha = ha.clone().find(|a| a["id"] == "home-assistant").unwrap();
+    assert_eq!(ha["permissoes"], serde_json::json!(["rede-do-host"]));
+    for (caminho, status) in [
+        ("home-assistant/instalar", StatusCode::FORBIDDEN),
+        (
+            "home-assistant/instalar?permitir=tudo",
+            StatusCode::FORBIDDEN,
+        ),
+        ("nao-existe/instalar", StatusCode::NOT_FOUND),
+        ("..%2F..%2Fetc/instalar", StatusCode::NOT_FOUND),
+        ("vaultwarden/atualizar", StatusCode::CONFLICT),
+    ] {
+        let r = w.postar(&c, &format!("/api/apps/{caminho}")).await;
+        assert_eq!(r.status, status, "{caminho}: {}", r.corpo);
+    }
+    assert_eq!(w.ler(&c, "/api/operacoes").await, serde_json::json!([]));
+    assert!(w.bancada.executor.historico_de("docker").is_empty());
+    // Controle: com a confirmação, instala.
+    w.postar(
+        &c,
+        "/api/apps/home-assistant/instalar?permitir=rede-do-host",
+    )
+    .await;
+    assert_eq!(w.fim_das_operacoes(&c).await, serde_json::json!([]));
+    assert_eq!(w.ler(&c, "/api/apps").await[0]["id"], "home-assistant");
+}
+
+#[tokio::test]
+async fn atualizar_pergunta_so_o_que_o_dono_ainda_nao_permitiu() {
+    let w = web_com(comum::bancada());
+    let c = w.entrar().await;
+    let instalar = "/apps/home-assistant/instalar?permitir=rede-do-host";
+    assert_eq!(w.bancada.post(instalar).await.0, StatusCode::OK);
+    let atualizar = "/api/apps/home-assistant/atualizar";
+
+    for antigas in [None, Some(&[][..]), Some(&["permissao-do-futuro"][..])] {
+        w.envelhecer("home-assistant", antigas);
+        let antes = w.bancada.executor.historico_de("docker").len();
+        let app = &w.ler(&c, "/api/apps").await[0];
+        assert_eq!(
+            app["permissoes_novas"],
+            serde_json::json!(["rede-do-host"]),
+            "{antigas:?}"
+        );
+        assert_eq!(w.postar(&c, atualizar).await.status, StatusCode::FORBIDDEN);
+        // A mesma regra na API do comando, com o comando certo no texto.
+        let (status, corpo) = w.bancada.post("/apps/home-assistant/atualizar").await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let erro = corpo["erro"].as_str().unwrap();
+        assert!(
+            erro.ends_with("bunker apps atualizar home-assistant --permitir rede-do-host"),
+            "{erro}"
+        );
+        assert_eq!(
+            w.bancada.executor.historico_de("docker").len(),
+            antes,
+            "nada rodou"
+        );
+    }
+    // Confirmada uma vez, fica guardada: a próxima não pergunta.
+    let r = w
+        .postar(&c, &format!("{atualizar}?permitir=rede-do-host"))
+        .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.corpo);
+    assert_eq!(w.fim_das_operacoes(&c).await, serde_json::json!([]));
+    let texto = std::fs::read_to_string(w.bancada.dados.path().join("estado.json")).unwrap();
+    assert!(texto.contains("rede-do-host"), "{texto}");
+    w.envelhecer("home-assistant", Some(&["rede-do-host"]));
+    let app = &w.ler(&c, "/api/apps").await[0];
+    assert!(app.get("permissoes_novas").is_none(), "{app}");
+    assert_eq!(w.postar(&c, atualizar).await.status, StatusCode::ACCEPTED);
+    assert_eq!(w.fim_das_operacoes(&c).await, serde_json::json!([]));
+    assert_ne!(w.ler(&c, "/api/apps").await[0]["versao"], "0.0.1");
 }

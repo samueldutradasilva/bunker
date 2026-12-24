@@ -7,6 +7,7 @@
 //! versão do sistema (decisão 0003), a versão anterior do Bunker ainda
 //! consegue lê-lo.
 
+use bunker_core::manifesto::Permissao;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -33,6 +34,20 @@ pub struct AppInstalado {
     /// assim não contam como problema.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub parado: bool,
+    /// As permissões especiais que o dono confirmou. Vazio também num app
+    /// instalado antes de este campo existir: a próxima atualização pergunta.
+    #[serde(default, deserialize_with = "so_as_conhecidas")]
+    pub permissoes: Vec<Permissao>,
+}
+
+/// Nome de permissão de uma versão mais nova do Bunker é ignorado, em vez de
+/// impedir a leitura do estado inteiro.
+fn so_as_conhecidas<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Permissao>, D::Error> {
+    let nomes = Vec::<String>::deserialize(d)?;
+    Ok(nomes
+        .iter()
+        .filter_map(|n| Permissao::pelo_nome(n))
+        .collect())
 }
 
 impl Default for ArquivoDeEstado {

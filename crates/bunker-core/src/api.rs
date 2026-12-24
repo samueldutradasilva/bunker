@@ -59,6 +59,26 @@ pub struct AppInstalado {
     /// Versão do catálogo, quando é diferente da instalada.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub versao_disponivel: Option<String>,
+    /// O que a versão nova pede e o dono ainda não permitiu a este app.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissoes_novas: Vec<Permissao>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TipoDeOperacao {
+    Instalar,
+    Atualizar,
+}
+
+/// Uma instalação ou atualização pedida pela interface
+/// (`GET /api/operacoes`). As que deram certo saem da lista.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Operacao {
+    pub app: String,
+    pub tipo: TipoDeOperacao,
+    /// `None` enquanto anda; o motivo, quando falhou.
+    pub erro: Option<String>,
 }
 
 /// Corpo de toda resposta de erro da API.

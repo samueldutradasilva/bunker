@@ -32,7 +32,8 @@ sudo bash scripts/preparar-vm.sh
        "svc:whoami": ["tag:bunker"],
        "svc:escuta": ["tag:bunker"],
        "svc:vaultwarden": ["tag:bunker"],
-       "svc:home-assistant": ["tag:bunker"]
+       "svc:home-assistant": ["tag:bunker"],
+       "svc:bunker": ["tag:bunker"]
      }
    },
    ```
@@ -42,7 +43,7 @@ sudo bash scripts/preparar-vm.sh
    ```json
    {
      "src": ["autogroup:member"],
-     "dst": ["svc:whoami", "svc:escuta", "svc:vaultwarden", "svc:home-assistant"],
+     "dst": ["svc:whoami", "svc:escuta", "svc:vaultwarden", "svc:home-assistant", "svc:bunker"],
      "ip":  ["443"]
    },
    ```

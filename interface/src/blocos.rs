@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 /// "12,3 GB". Conta de 1024 em 1024, como o Linux.
-fn tamanho(bytes: u64) -> String {
+pub fn tamanho(bytes: u64) -> String {
     let gb = bytes as f64 / f64::from(1 << 30);
     if gb >= 1000.0 {
         format!("{:.1} TB", gb / 1024.0)

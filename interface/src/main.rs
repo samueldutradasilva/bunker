@@ -8,11 +8,13 @@
 
 mod api;
 mod blocos;
+mod instalar;
 
 use api::Falha;
 use blocos::{Arrumar, Medida};
-use bunker_core::api::{AppInstalado, Recursos};
+use bunker_core::api::{AppInstalado, Operacao, Recursos};
 use bunker_core::painel::{Painel, TipoDeBloco};
+use instalar::{Andamento, Catalogo, Confirmar};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -31,12 +33,20 @@ fn main() {
 fn Interface() -> impl IntoView {
     let tela = RwSignal::new(Tela::Abrindo);
     let apps = RwSignal::new(Vec::<AppInstalado>::new());
+    let operacoes = RwSignal::new(Vec::<Operacao>::new());
     let recursos = RwSignal::new(None::<Recursos>);
     let painel = RwSignal::new(Painel::default());
     let aviso = RwSignal::new(None::<String>);
 
     // Busca os apps. É também como a página descobre se há sessão.
     let atualizar = move || async move {
+        // As operações antes dos apps: uma instalação que acaba entre os dois
+        // pedidos aparece duas vezes por um instante, em vez de sumir.
+        if let Ok(o) = api::operacoes().await
+            && operacoes.with_untracked(|a| *a != o)
+        {
+            operacoes.set(o);
+        }
         match api::apps().await {
             Ok(lista) => {
                 // Só avisa a tela quando algo mudou de verdade.
@@ -81,11 +91,14 @@ fn Interface() -> impl IntoView {
     });
 
     let ao_entrar = Callback::new(move |()| spawn_local(atualizar()));
-    move || match tela.get() {
+    // O sinal avisa até quando recebe o mesmo valor; o `Memo` só quando muda.
+    // Sem ele, a página seria refeita a cada busca e fecharia o que está aberto.
+    let mostrada = Memo::new(move |_| tela.get());
+    move || match mostrada.get() {
         Tela::Abrindo => view! { <p class="abrindo">"Abrindo o Bunker…"</p> }.into_any(),
         Tela::Entrar => view! { <Entrar ao_entrar /> }.into_any(),
         Tela::Painel => {
-            view! { <PainelDoServidor apps recursos painel aviso tela mudou=ao_entrar /> }
+            view! { <PainelDoServidor apps operacoes recursos painel aviso tela mudou=ao_entrar /> }
                 .into_any()
         }
     }
@@ -131,6 +144,7 @@ fn Entrar(ao_entrar: Callback<()>) -> impl IntoView {
 #[component]
 fn PainelDoServidor(
     apps: RwSignal<Vec<AppInstalado>>,
+    operacoes: RwSignal<Vec<Operacao>>,
     recursos: RwSignal<Option<Recursos>>,
     painel: RwSignal<Painel>,
     aviso: RwSignal<Option<String>>,
@@ -157,7 +171,7 @@ fn PainelDoServidor(
     };
     let arrumando = RwSignal::new(false);
     let bloco = move |tipo| match tipo {
-        TipoDeBloco::Apps => view! { <Apps apps mudou aviso /> }.into_any(),
+        TipoDeBloco::Apps => view! { <Apps apps operacoes mudou aviso /> }.into_any(),
         medida => view! { <Medida tipo=medida recursos /> }.into_any(),
     };
     view! {
@@ -204,22 +218,40 @@ fn PainelDoServidor(
 #[component]
 fn Apps(
     apps: RwSignal<Vec<AppInstalado>>,
+    operacoes: RwSignal<Vec<Operacao>>,
     mudou: Callback<()>,
     aviso: RwSignal<Option<String>>,
 ) -> impl IntoView {
+    let vazio =
+        move || apps.with(Vec::is_empty) && operacoes.with(Vec::is_empty) && aviso.get().is_none();
+    // Operação de app que ainda não está na lista de instalados.
+    let chegando = move || {
+        let mut o = operacoes.get();
+        o.retain(|o| apps.with(|a| a.iter().all(|a| a.id != o.app)));
+        o
+    };
     view! {
-        <Show when=move || apps.with(Vec::is_empty) && aviso.get().is_none()>
-            <p class="suave">
-                "Nenhum app ainda. Por enquanto, instale no servidor com "
-                <code>"sudo bunker apps instalar"</code> "."
-            </p>
+        <Show when=vazio>
+            <p class="suave">"Nenhum app ainda."</p>
         </Show>
         <ul>
+            <For each=chegando key=|o| format!("{o:?}") let:o>
+                {
+                    let id = o.app.clone();
+                    view! {
+                        <li class="cartao" data-app=id.clone()>
+                            <strong>{id.clone()}</strong>
+                            <Andamento operacao=o mudou />
+                        </li>
+                    }
+                }
+            </For>
             // A chave é o app inteiro: mudou qualquer coisa nele, o cartão é refeito.
             <For each=move || apps.get() key=|a| format!("{a:?}") let:app>
-                <Cartao app mudou aviso />
+                <Cartao app operacoes mudou aviso />
             </For>
         </ul>
+        <Catalogo apps operacoes mudou aviso />
     }
 }
 
@@ -236,11 +268,16 @@ fn nome_do_estado(estado: &str) -> &'static str {
 #[component]
 fn Cartao(
     app: AppInstalado,
+    operacoes: RwSignal<Vec<Operacao>>,
     mudou: Callback<()>,
     aviso: RwSignal<Option<String>>,
 ) -> impl IntoView {
     let fazendo = RwSignal::new(None::<&'static str>);
-    let ocupado = app.estado == "em-operacao";
+    let id = app.id.clone();
+    let operacao = Memo::new(move |_| operacoes.with(|o| o.iter().find(|o| o.app == id).cloned()));
+    let andando = move || operacao.with(|o| o.as_ref().is_some_and(|o| o.erro.is_none()));
+    let em_operacao = app.estado == "em-operacao";
+    let ocupado = move || em_operacao || andando();
     let botao = |acao: &'static str, rotulo: &'static str| {
         let id = app.id.clone();
         let clicar = move |_| {
@@ -258,7 +295,7 @@ fn Cartao(
         };
         let nome = format!("{rotulo} {}", app.id);
         view! {
-            <button class="leve" aria-label=nome disabled=move || ocupado || fazendo.get().is_some() on:click=clicar>
+            <button class="leve" aria-label=nome disabled=move || ocupado() || fazendo.get().is_some() on:click=clicar>
                 {rotulo}
             </button>
         }
@@ -268,6 +305,38 @@ fn Cartao(
     } else {
         view! { {botao("reiniciar", "Reiniciar")} {botao("parar", "Parar")} }.into_any()
     };
+    let perguntando = RwSignal::new(false);
+    let atualizar = app.versao_disponivel.clone().map(|versao| {
+        let (id, permissoes) = (app.id.clone(), app.permissoes_novas.clone());
+        let nome = format!("Atualizar {id}");
+        view! {
+            <Show
+                when=move || perguntando.get()
+                fallback=move || {
+                    view! {
+                        <div class="botoes">
+                            <button
+                                aria-label=nome.clone()
+                                disabled=ocupado
+                                on:click=move |_| perguntando.set(true)
+                            >
+                                {format!("Atualizar para {versao}")}
+                            </button>
+                        </div>
+                    }
+                }
+            >
+                <Confirmar
+                    id=id.clone()
+                    acao="atualizar"
+                    permissoes=permissoes.clone()
+                    aberto=perguntando
+                    mudou
+                    aviso
+                />
+            </Show>
+        }
+    });
     // Só vira link o que é mesmo um endereço HTTPS.
     let endereco = app.endereco.clone().filter(|e| e.starts_with("https://"));
     view! {
@@ -278,11 +347,12 @@ fn Cartao(
             </div>
             <p class="suave">
                 "Versão " {app.versao.clone()}
-                {app.versao_disponivel.clone().map(|v| format!(" · versão {v} disponível"))}
             </p>
             {endereco.map(|e| view! { <a href=e.clone() target="_blank" rel="noopener noreferrer">{e.clone()}</a> })}
             {app.aviso.clone().map(|a| view! { <p class="suave">{a}</p> })}
             {app.motivo.clone().map(|m| view! { <pre>{m}</pre> })}
+            {move || operacao.get().map(|o| view! { <Andamento operacao=o mudou /> })}
+            {atualizar}
             <div class="botoes">{botoes}</div>
             <p class="suave" role="status">{move || fazendo.get().map(|f| format!("{f}…"))}</p>
         </li>

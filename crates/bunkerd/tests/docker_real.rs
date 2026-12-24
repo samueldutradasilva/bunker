@@ -256,7 +256,7 @@ async fn atualiza_e_volta_quando_a_versao_nova_falha() {
 
     // Versão nova boa: troca a imagem e mantém os dados.
     let (_b, novo) = catalogo_whoami("1.12.0", "traefik/whoami:v1.12.0");
-    let app = com(novo).atualizar("whoami").await.unwrap();
+    let app = com(novo).atualizar("whoami", &[]).await.unwrap();
     assert_eq!(app.versao, "1.12.0");
     assert_eq!(
         imagem_rodando("bunker-whoami").await,
@@ -273,7 +273,7 @@ async fn atualiza_e_volta_quando_a_versao_nova_falha() {
     // Versão nova quebrada (imagem inexistente): volta e segue respondendo.
     let (_c, quebrado) = catalogo_whoami("9.9.9", "traefik/whoami:v0.0.0-nao-existe");
     let g = com(quebrado);
-    let erro = g.atualizar("whoami").await.unwrap_err().to_string();
+    let erro = g.atualizar("whoami", &[]).await.unwrap_err().to_string();
     assert!(erro.contains("continua na versão 1.12.0"), "{erro}");
     assert_eq!(
         imagem_rodando("bunker-whoami").await,

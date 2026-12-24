@@ -18,11 +18,31 @@ use bunkerd::web::{self, acesso};
 use std::path::Path;
 use std::sync::Arc;
 
+/// O catálogo de verdade, menos o dono das pastas do Escuta: trocar o dono
+/// pede um poder que quem testa não tem.
+fn catalogo_sem_dono(raiz: &Path, dados: &Path) -> std::path::PathBuf {
+    let copia = dados.join("catalogo-de-mentira");
+    for app in ["escuta", "home-assistant", "vaultwarden"] {
+        std::fs::create_dir_all(copia.join(app)).unwrap();
+        for arquivo in ["bunker.toml", "docker-compose.yml"] {
+            let texto = std::fs::read_to_string(raiz.join("catalogo").join(app).join(arquivo));
+            let texto: Vec<String> = texto
+                .unwrap()
+                .lines()
+                .filter(|l| !l.starts_with("dono_dos_dados"))
+                .map(String::from)
+                .collect();
+            std::fs::write(copia.join(app).join(arquivo), texto.join("\n")).unwrap();
+        }
+    }
+    copia
+}
+
 #[tokio::main]
 async fn main() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dados = tempfile::tempdir().unwrap();
-    let (catalogo, _) = Catalogo::carregar(&raiz.join("catalogo")).unwrap();
+    let (catalogo, _) = Catalogo::carregar(&catalogo_sem_dono(&raiz, dados.path())).unwrap();
     let docker = Arc::new(LeitorFalso::default());
     let executor = Arc::new(ExecutorFalso::default());
     let publicados =
@@ -43,6 +63,26 @@ async fn main() {
         .instalar_permitindo("home-assistant", &[rede])
         .await
         .unwrap();
+    // O Home Assistant fica como instalado antes de o Bunker guardar as
+    // permissões, e há versão nova: a tela tem de perguntar.
+    let arquivo = dados.path().join("estado.json");
+    let mut estado: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
+    let ha = estado["apps"]["home-assistant"].as_object_mut().unwrap();
+    ha.insert("versao".into(), "2026.1.0".into());
+    ha.remove("permissoes");
+    std::fs::write(&arquivo, estado.to_string()).unwrap();
+    // A primeira imagem a baixar falha, para ver o aviso; as outras vão, devagar.
+    executor.falhar_uma_vez(" pull");
+    let porteira = executor.segurar();
+    tokio::spawn(async move {
+        loop {
+            if porteira.available_permits() == 0 {
+                porteira.add_permits(1);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        }
+    });
     let definir = move |id: &str, situacao: SituacaoDoConteiner| {
         let nome = format!("bunker-{id}-1");
         docker.definir_log(&nome, &["<b>texto do app</b>", "erro: sem espaço em disco"]);
@@ -59,7 +99,7 @@ async fn main() {
         loop {
             for comando in executor.historico().iter().skip(lidos) {
                 lidos += 1;
-                for id in ["vaultwarden", "home-assistant"] {
+                for id in ["vaultwarden", "home-assistant", "escuta"] {
                     if comando.starts_with("docker ") && comando.contains(id) {
                         let parou = comando.ends_with(" stop");
                         definir(id, if parou { Parado { codigo: 0 } } else { Rodando });
