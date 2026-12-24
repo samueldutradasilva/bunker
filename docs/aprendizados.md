@@ -60,3 +60,6 @@ No painel, o campo de nome já põe `svc:`. Quem escreve `svc:bunker` cria o `sv
 
 ## Sinal do Leptos avisa até com o mesmo valor (2026-12-24)
 `tela.set(Tela::Painel)` a cada 5 s refazia a página inteira e fechava o "Arrumar painel" sozinho. `RwSignal::set` sempre avisa; para reagir só à mudança, leia por um `Memo`. O teste no navegador agora espera 6 s com o painel aberto.
+
+## Teste que cria processo não divide arquivo com teste de socket (2026-12-24)
+`religa_sobre_o_resto_antigo…` falhou uma vez no CI: entre criar o processo e trocar de programa, o filho segura cópias dos sockets do pai, então o socket "fechado" ainda atendia. Reproduzido com um laço que cria processos sem parar. O Rust roda os testes de um arquivo no mesmo processo; arquivos separados rodam um de cada vez.
