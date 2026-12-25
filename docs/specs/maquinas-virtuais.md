@@ -71,5 +71,5 @@ Integração desligada. O usuário vai pesquisar e redesenhar essa parte antes. 
 - Rodar sem KVM: lento demais, e o usuário preferiu esperar o Xeon.
 
 ## Perguntas em aberto
-- A VM do Umbrel oferece KVM? Se não, a conferência à mão fica para o Xeon.
-- O Windows 11 pede 4 GB de memória e 64 GB de disco. Não cabe na VM de testes atual (5,8 GB e 42 GB).
+- **Respondida em 2026-12-24:** a VM do Umbrel oferece KVM (`/dev/kvm` presente, 8 processadores, Ubuntu 26.04). A conferência à mão com Linux é nela.
+- O Windows 11 pede 4 GB de memória e 64 GB de disco. Não cabe na VM de testes atual (5,8 GB e 42 GB): a M5 espera mais espaço ou o Xeon.
