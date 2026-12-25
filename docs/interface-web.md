@@ -35,7 +35,9 @@ Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede d
 
 Com o servidor pronto, o bloco lista os sistemas: Ubuntu Server e Debian. "Baixar" traz o arquivo do site oficial e confere se é igual ao publicado. Dá para fechar a página. "Cancelar" e "Apagar" liberam o espaço.
 
-Com um sistema baixado, aparece "Criar máquina". Escolha nome, memória, processadores e disco; a página diz os máximos, que deixam 2 GB para o servidor. A tela da máquina no navegador ainda não existe, então ainda não dá para instalar o sistema.
+Com um sistema baixado, aparece "Criar máquina". Escolha nome, memória, processadores e disco; a página diz os máximos, que deixam 2 GB para o servidor.
+
+"Abrir tela" mostra a máquina numa página nova. No computador, clique nela e digite. No celular, toque em "Teclado": aparecem as teclas que faltam nele, como Tab e as setas. Sair do Bunker fecha as telas abertas.
 
 "Desligar" pede ao sistema que desligue. Se ele não obedecer, "Forçar desligamento" é como tirar da tomada. "Remover" guarda o disco, e "Trazer de volta" refaz a máquina. Para apagar o disco, escreva o nome dela. Não tem volta.
 

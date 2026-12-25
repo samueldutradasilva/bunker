@@ -125,6 +125,51 @@ def main():
             expect(teste.get_by_role("checkbox")).to_be_checked()
             pagina.screenshot(path=SAIDA / "maquina.png", full_page=True)
 
+            # A tela: abre em outra página, mostra a máquina e leva as teclas,
+            # também as do teclado do celular.
+            with pagina.context.expect_page() as nova:
+                teste.get_by_role("link", name="Abrir a tela de teste").click()
+            tela = nova.value
+            tela.on("pageerror", lambda e: erros.append(str(e)))
+            tela.on("console", lambda m: "Content Security Policy" in m.text and erros.append(m.text))
+            expect(tela.get_by_role("heading", name="teste")).to_be_visible()
+            quadro = tela.locator("#quadro canvas")
+            cor = "c => [...c.getContext('2d').getImageData(9, 9, 1, 1).data].slice(0, 3)"
+
+            def espera_cor(esperada):
+                for _ in range(60):
+                    if quadro.count() and quadro.evaluate(cor) == esperada:
+                        return
+                    tela.wait_for_timeout(100)
+                raise AssertionError(f"a tela não ficou {esperada}")
+
+            espera_cor([0, 200, 0])
+            expect(tela.locator("#aviso")).to_be_hidden()
+            quadro.press("Tab")
+            espera_cor([0, 0, 200])
+            tela.get_by_role("button", name="Teclado").click()
+            texto = tela.get_by_label("Texto para a máquina")
+            expect(texto).to_be_focused()
+            tela.keyboard.insert_text("A")
+            espera_cor([200, 0, 0])
+            tela.get_by_role("button", name="Tab", exact=True).click()
+            espera_cor([0, 0, 200])
+            expect(texto).to_be_focused()
+            assert tela.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            tela.screenshot(path=SAIDA / "tela.png")
+
+            # Desligou: diz por quê, e religa quando o dono pedir.
+            teste.get_by_role("button", name="Forçar desligamento teste").click()
+            expect(teste).to_contain_text("Desligada")
+            # O VNC de mentira não cai com a máquina; a página é aberta de novo.
+            tela.reload()
+            expect(tela.get_by_text("A máquina está desligada")).to_be_visible()
+            teste.get_by_role("button", name="Ligar teste").click()
+            expect(teste).to_contain_text("Ligada")
+            tela.get_by_role("button", name="Conectar de novo").click()
+            espera_cor([0, 200, 0])
+            tela.close()
+
             # Remover guarda o disco; ela volta; apagar exige o nome.
             teste.get_by_role("button", name="Desligar teste", exact=True).click()
             expect(teste).to_contain_text("Desligada")

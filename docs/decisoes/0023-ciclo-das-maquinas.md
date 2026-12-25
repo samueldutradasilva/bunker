@@ -1,6 +1,6 @@
 # 0023: Ciclo de vida das máquinas: o que guarda, o que limita e quem lê o disco
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 22, 2026-12-25)
 - Data: 2026-12-25
 - Decidido por: agente
 - Relaciona: [0018](0018-remover-pela-interface.md), [0020](0020-como-guardar-as-maquinas.md), [0021](0021-isolamento-sempre-conferido.md)

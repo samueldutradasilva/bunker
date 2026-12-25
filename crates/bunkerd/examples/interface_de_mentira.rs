@@ -95,6 +95,97 @@ fn sistemas_de_mentira(dados: &Path) -> Sistemas {
     Sistemas::new(lista, dados, Arc::new(CurlDeMentira::default()))
 }
 
+/// Um servidor VNC que só mostra uma cor: verde até alguém digitar. "A"
+/// maiúsculo, vindo com Shift, pinta de vermelho; Tab, de azul.
+async fn tela_de_mentira(soquete: std::path::PathBuf) {
+    let ouvinte = tokio::net::UnixListener::bind(soquete).unwrap();
+    while let Ok((c, _)) = ouvinte.accept().await {
+        tokio::spawn(async move {
+            // Fechou no meio: normal, a página saiu.
+            let _ = atender_vnc(c).await;
+        });
+    }
+}
+
+/// O mínimo do protocolo RFB 3.8 (RFC 6143): sem senha, pontos sem compressão.
+async fn atender_vnc(mut c: tokio::net::UnixStream) -> std::io::Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const LADO: u16 = 64;
+    c.write_all(b"RFB 003.008\n").await?;
+    c.read_exact(&mut [0; 12]).await?;
+    c.write_all(&[1, 1]).await?; // um tipo de segurança: nenhum
+    c.read_exact(&mut [0; 1]).await?;
+    c.write_all(&[0; 4]).await?;
+    c.read_exact(&mut [0; 1]).await?;
+    let lado = LADO.to_be_bytes();
+    c.write_all(&[lado, lado].concat()).await?;
+    // 32 bits por ponto, 8 por cor, na ordem azul, verde, vermelho.
+    c.write_all(&[32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0])
+        .await?;
+    c.write_all(&[0, 0, 0, 1, b'x']).await?;
+    let (mut vermelho, mut verde, mut azul) = (0u8, 200u8, 0u8);
+    // Onde cada cor vem, no formato que a página pedir.
+    let mut deslocar = [16u8, 8, 0];
+    let mut com_shift = false;
+    let mut esperando = false;
+    let mut mudou = true;
+    loop {
+        match c.read_u8().await? {
+            0 => {
+                let mut formato = [0; 19];
+                c.read_exact(&mut formato).await?;
+                deslocar.copy_from_slice(&formato[13..16]);
+            }
+            2 => {
+                c.read_u8().await?;
+                let n = c.read_u16().await?;
+                c.read_exact(&mut vec![0; usize::from(n) * 4]).await?;
+            }
+            3 => {
+                let parcial = c.read_u8().await? == 1;
+                c.read_exact(&mut [0; 8]).await?;
+                esperando = true;
+                mudou |= !parcial;
+            }
+            4 => {
+                let desceu = c.read_u8().await? == 1;
+                c.read_u16().await?;
+                match (c.read_u32().await?, desceu) {
+                    (0xffe1, d) => com_shift = d,
+                    (0x41, true) if com_shift => (vermelho, verde, azul) = (200, 0, 0),
+                    (0xff09, true) => (vermelho, verde, azul) = (0, 0, 200),
+                    _ => {}
+                }
+                mudou = true;
+            }
+            5 => {
+                c.read_exact(&mut [0; 5]).await?;
+            }
+            6 => {
+                c.read_exact(&mut [0; 3]).await?;
+                let n = c.read_u32().await?;
+                c.read_exact(&mut vec![0; n as usize]).await?;
+            }
+            outro => panic!("mensagem VNC {outro}"),
+        }
+        if esperando && mudou {
+            (esperando, mudou) = (false, false);
+            let ponto = u32::from(vermelho) << deslocar[0]
+                | u32::from(verde) << deslocar[1]
+                | u32::from(azul) << deslocar[2];
+            let mut quadro = vec![0, 0, 0, 1, 0, 0, 0, 0];
+            quadro.extend([lado, lado].concat());
+            quadro.extend([0; 4]);
+            quadro.extend(
+                ponto
+                    .to_le_bytes()
+                    .repeat(usize::from(LADO) * usize::from(LADO)),
+            );
+            c.write_all(&quadro).await?;
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -166,6 +257,9 @@ async fn main() {
     // Na primeira conferência falta a rede das máquinas; depois, nada.
     let virsh = Arc::new(VirshFalso::default());
     *virsh.sem_rede.lock().unwrap() = 1;
+    let soquete = dados.path().join("vnc.sock");
+    *virsh.tela.lock().unwrap() = Some(soquete.display().to_string());
+    tokio::spawn(tela_de_mentira(soquete));
     let maquinas = Arc::new(Maquinas::new(virsh).com_sinais_em(dados.path()));
     let sistemas = Arc::new(sistemas_de_mentira(dados.path()));
     let servidor = |_: &Path| {

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <title>Tela da máquina</title>
+    <link rel="stylesheet" href="/estilo.css" />
+    <script type="module" src="/tela.js"></script>
+  </head>
+  <body class="tela">
+    <header>
+      <h1 id="nome">Máquina</h1>
+      <div class="botoes">
+        <button class="leve" id="teclado" aria-expanded="false" aria-controls="teclas">Teclado</button>
+        <button class="leve" id="cheia">Tela cheia</button>
+      </div>
+      <div class="botoes" id="teclas" hidden>
+        <button class="leve" data-tecla="Escape">Esc</button>
+        <button class="leve" data-tecla="Tab">Tab</button>
+        <button class="leve" data-tecla="ArrowLeft" aria-label="Seta para a esquerda">←</button>
+        <button class="leve" data-tecla="ArrowUp" aria-label="Seta para cima">↑</button>
+        <button class="leve" data-tecla="ArrowDown" aria-label="Seta para baixo">↓</button>
+        <button class="leve" data-tecla="ArrowRight" aria-label="Seta para a direita">→</button>
+        <button class="leve" data-tecla="Enter">Enter</button>
+        <button class="leve" id="cad">Ctrl+Alt+Del</button>
+        <textarea id="texto" aria-label="Texto para a máquina" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" rows="1"></textarea>
+      </div>
+    </header>
+    <main>
+      <p id="aviso" role="status">Conectando…</p>
+      <button id="religar" hidden>Conectar de novo</button>
+      <div id="quadro"></div>
+    </main>
+    <noscript>A tela da máquina precisa de JavaScript.</noscript>
+  </body>
+</html>

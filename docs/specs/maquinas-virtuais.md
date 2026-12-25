@@ -2,7 +2,7 @@
 
 - Status: aceita
 - Data: 2026-12-24
-- Decisões: [0004](../decisoes/0004-compose-cli-e-libvirt.md), [0019](../decisoes/0019-rede-das-maquinas.md), [0020](../decisoes/0020-como-guardar-as-maquinas.md), [0021](../decisoes/0021-isolamento-sempre-conferido.md), [0022](../decisoes/0022-baixar-sistemas.md), [0023](../decisoes/0023-ciclo-das-maquinas.md)
+- Decisões: [0004](../decisoes/0004-compose-cli-e-libvirt.md), [0019](../decisoes/0019-rede-das-maquinas.md), [0020](../decisoes/0020-como-guardar-as-maquinas.md), [0021](../decisoes/0021-isolamento-sempre-conferido.md), [0022](../decisoes/0022-baixar-sistemas.md), [0023](../decisoes/0023-ciclo-das-maquinas.md), [0024](../decisoes/0024-tela-no-navegador.md)
 
 ## Problema
 Alguns programas não cabem num contêiner: um Windows, um Linux inteiro para experimentar, ou um agente que o dono não quer perto dos outros apps. Hoje isso exige outro computador ou o painel do Umbrel.

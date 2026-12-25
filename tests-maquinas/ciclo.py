@@ -6,10 +6,13 @@ do Debian vai o do iPXE: ele pede um endereço à rede, e isso prova que a
 máquina leu o ISO e ligou. Rode só num computador de teste.
 """
 
+import base64
 import http.client
 import json
+import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -52,6 +55,28 @@ class Interface:
 
     def agir(self, nome, acao):
         self.pedir("POST", f"/virtuais/{nome}/{acao}")
+
+
+    def tela(self, nome, origem="http://127.0.0.1:7172", cookie=None):
+        """Abre o WebSocket da tela à mão. Devolve o status e a conexão."""
+        s = socket.create_connection(("127.0.0.1", 7172), timeout=20)
+        chave = base64.b64encode(os.urandom(16)).decode()
+        s.sendall(
+            f"GET /api/virtuais/{nome}/tela HTTP/1.1\r\nHost: 127.0.0.1:7172\r\nOrigin: {origem}\r\n"
+            f"Cookie: {self.cookie if cookie is None else cookie}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
+            f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {chave}\r\n\r\n".encode()
+        )
+        f = s.makefile("rb")
+        status = int(f.readline().split()[1])
+        while f.readline().strip():
+            pass
+        return status, f
+
+
+def quadro(f):
+    """Um quadro curto do WebSocket, ou vazio se a conexão acabou."""
+    cabeca = f.read(2)
+    return f.read(cabeca[1]) if len(cabeca) == 2 and cabeca[0] == 0x82 else b""
 
 
 def conferir(o_que, viu, esperado):
@@ -99,12 +124,19 @@ def main():
 
     conferir("AppArmor cerca a máquina", "apparmor" in virsh("dominfo", "bunker-um"), True)
 
+    status, tela = i.tela("um")
+    conferir("a tela abre", (status, quadro(tela)), (101, b"RFB 003.008\n"))
+    conferir("sem sessão não abre", i.tela("um", cookie="")[0], 401)
+    conferir("de outra página não abre", i.tela("um", origem="https://outro.exemplo")[0], 403)
+
     i.agir("um", "reiniciar")
     i.agir("um", "ligar-com-servidor")
     conferir("liga com o servidor", i.maquina("um")["liga_com_servidor"], True)
     i.pedir("POST", "/virtuais/um/remover", {}, espera=(409,))
     i.agir("um", "forcar")
     conferir("forçada", i.maquina("um")["estado"], "desligada")
+    conferir("a tela aberta caiu com ela", quadro(tela), b"")
+    conferir("desligada não tem tela", i.tela("um")[0], 409)
 
     i.pedir("POST", "/virtuais/um/remover", {})
     conferir("removida, disco guardado", [s["nome"] for s in i.pedir("GET", "/virtuais")["sobras"]], ["um"])

@@ -21,6 +21,8 @@ pub struct VirshFalso {
     pub sem_rede: Mutex<u32>,
     /// Comandos que contenham este trecho falham.
     pub falhar_quando: Mutex<Option<String>>,
+    /// O socket da tela das máquinas ligadas.
+    pub tela: Mutex<Option<String>>,
     /// `shutdown` não desliga, como um sistema que ignora o pedido.
     pub teimosa: Mutex<bool>,
 }
@@ -82,7 +84,16 @@ impl VirshFalso {
             .get_mut(nome)
             .ok_or_else(|| format!("error: failed to get domain '{nome}'"))?;
         match args[0] {
-            "dumpxml" => return Ok(m.xml.clone()),
+            "dumpxml" => {
+                let tela = self.tela.lock().unwrap().clone().filter(|_| m.estado != 5);
+                return Ok(match tela {
+                    Some(t) => m.xml.replace(
+                        "<graphics type='vnc'>",
+                        &format!("<graphics type='vnc' socket='{t}'>"),
+                    ),
+                    None => m.xml.clone(),
+                });
+            }
             "undefine" => {
                 maquinas.remove(nome);
             }

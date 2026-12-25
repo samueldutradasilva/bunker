@@ -22,7 +22,7 @@ rm -rf dist
 wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section \
   --out-dir dist --out-name interface \
   "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/interface.wasm"
-cp estaticos/* dist/
+cp estaticos/* terceiros/novnc/novnc.js dist/
 
 tamanho=$(( $(gzip -9 -c dist/interface_bg.wasm | wc -c) / 1024 ))
 echo "Interface pronta em interface/dist ($tamanho KB comprimida)."

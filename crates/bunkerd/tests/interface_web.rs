@@ -12,12 +12,15 @@ use std::time::Duration;
 use tower::ServiceExt;
 
 const SENHA: &str = "senha sintética de teste";
-const NOMES: [&str; 5] = [
+const NOMES: [&str; 8] = [
     "index.html",
     "estilo.css",
     "inicio.js",
     "interface.js",
     "interface_bg.wasm",
+    "tela.html",
+    "tela.js",
+    "novnc.js",
 ];
 
 struct Web {
