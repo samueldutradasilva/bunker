@@ -1,0 +1,16 @@
+# Plano: Máquinas virtuais (marco 3)
+
+- Spec: [maquinas-virtuais](../specs/maquinas-virtuais.md)
+- Data: 2026-12-24
+- Execução: uma fatia por vez, cada uma num PR. Fatia nova só com o CI verde.
+
+| Fatia | Entrega | Pronta quando | Bloqueada por |
+|---|---|---|---|
+| M1 | O Bunker diz se o servidor roda máquinas e o que falta. O instalador cria a rede e a regra de isolamento | O teste do convidado barra casa, Tailscale e servidor, e o controle sem a regra alcança os três | nenhuma |
+| M2 | Lista de sistemas: baixar, conferir e apagar ISO, com progresso | ISO adulterada some e o erro aparece; disco cheio avisa antes | M1 |
+| M3 | Criar, ligar, desligar, forçar, reiniciar, ligar com o servidor e remover | Nome malicioso não vira XML; limite de memória recusa; apagar disco exige o nome | M2 |
+| M4 | Tela no navegador | Sem sessão ou de outra página não conecta; sair derruba a tela aberta | M3 |
+| M5 | Windows 11, com envio da ISO | O instalador do Windows abre num servidor com KVM | M4 |
+| M6 | Máquina descartável | Arquivo criado some ao voltar ao ponto limpo; a base não muda | M4 |
+
+M4 é o primeiro ponto em que dá para instalar um Linux inteiro. A conferência à mão espera um servidor com KVM.
