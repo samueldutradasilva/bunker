@@ -1,43 +1,85 @@
-//! O bloco das máquinas virtuais: se o servidor está pronto, o que falta e
+//! A seção das máquinas virtuais: se o servidor está pronto, o que falta e
 //! os sistemas para instalar nelas. As máquinas em si estão em `virtuais`.
 
 use crate::Tela;
 use crate::api::{self, Falha};
 use crate::blocos::tamanho;
-use crate::virtuais::Virtuais;
+use crate::virtuais::{Pedidos, Virtuais};
 use bunker_core::api::{SistemaDisponivel, SituacaoDoSistema};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-#[component]
-pub fn Maquinas(tela: RwSignal<Tela>) -> impl IntoView {
-    let resposta = RwSignal::new(None::<Result<bunker_core::api::Maquinas, String>>);
-    let conferindo = RwSignal::new(false);
-    // Só ao abrir e quando o dono pede: isto muda raramente.
-    let conferir = move || {
-        conferindo.set(true);
+/// O que a tela inicial e a seção de máquinas mostram em comum. Mora acima das
+/// duas, para trocar de seção não esvaziar a lista.
+#[derive(Clone, Copy)]
+pub struct EstadoDasMaquinas {
+    pub pedidos: Pedidos,
+    sistemas: RwSignal<Vec<SistemaDisponivel>>,
+    resposta: RwSignal<Option<Result<bunker_core::api::Maquinas, String>>>,
+    conferindo: RwSignal<bool>,
+    tela: RwSignal<Tela>,
+}
+
+impl EstadoDasMaquinas {
+    pub fn new(tela: RwSignal<Tela>) -> Self {
+        let estado = Self {
+            pedidos: Pedidos::new(tela),
+            sistemas: RwSignal::new(Vec::new()),
+            resposta: RwSignal::new(None),
+            conferindo: RwSignal::new(false),
+            tela,
+        };
+        estado.conferir();
+        spawn_local(async move {
+            // Acaba quando o painel sai da tela.
+            while let Some(pronto) = estado
+                .resposta
+                .try_with_untracked(|r| matches!(r, Some(Ok(m)) if m.faltas.is_empty()))
+            {
+                // Sem libvirt, perguntar pelas máquinas só encheria o log de erros.
+                if pronto && !document().hidden() {
+                    estado.pedidos.buscar().await;
+                }
+                let espera = if pronto { 3_000 } else { 500 };
+                gloo_timers::future::TimeoutFuture::new(espera).await;
+            }
+        });
+        estado
+    }
+
+    /// Só ao abrir e quando o dono pede: isto muda raramente.
+    fn conferir(self) {
+        self.conferindo.set(true);
         spawn_local(async move {
             let r = api::maquinas().await;
-            // O dono pode ter escondido o bloco enquanto a resposta vinha.
-            conferindo.try_set(false);
+            self.conferindo.try_set(false);
             match r {
                 Ok(m) => {
-                    resposta.try_set(Some(Ok(m)));
+                    self.resposta.try_set(Some(Ok(m)));
                 }
-                Err(Falha::SemSessao) => tela.set(Tela::Entrar),
+                Err(Falha::SemSessao) => self.tela.set(Tela::Entrar),
                 Err(Falha::Mensagem(m)) => {
-                    resposta.try_set(Some(Err(m)));
+                    self.resposta.try_set(Some(Err(m)));
                 }
             }
         });
-    };
-    conferir();
+    }
+}
+
+#[component]
+pub fn Maquinas(estado: EstadoDasMaquinas) -> impl IntoView {
+    let EstadoDasMaquinas {
+        pedidos,
+        sistemas,
+        resposta,
+        conferindo,
+        tela,
+    } = estado;
     let texto = move || match resposta.get() {
         None => view! { <p class="suave">"Conferindo o servidor…"</p> }.into_any(),
         Some(Err(m)) => view! { <p class="erro" role="alert">{m}</p> }.into_any(),
         Some(Ok(m)) if m.faltas.is_empty() => {
-            let sistemas = RwSignal::new(Vec::new());
-            view! { <Virtuais tela sistemas /> <Sistemas tela lista=sistemas /> }.into_any()
+            view! { <Virtuais p=pedidos sistemas /> <Sistemas tela lista=sistemas /> }.into_any()
         }
         Some(Ok(m)) => {
             let faltas = m.faltas.into_iter().map(|f| view! { <li>{f.texto()}</li> });
@@ -60,7 +102,7 @@ pub fn Maquinas(tela: RwSignal<Tela>) -> impl IntoView {
         {texto}
         <Show when=falta_algo>
             <div class="botoes">
-                <button class="leve" disabled=conferindo on:click=move |_| conferir()>
+                <button class="leve" disabled=conferindo on:click=move |_| estado.conferir()>
                     "Conferir de novo"
                 </button>
             </div>
@@ -86,15 +128,17 @@ fn Sistemas(tela: RwSignal<Tela>, lista: RwSignal<Vec<SistemaDisponivel>>) -> im
         }
     };
     spawn_local(async move {
-        // Acaba quando o bloco sai da tela e a lista deixa de existir.
-        while let Some(andando) = lista.try_with_untracked(|l| {
-            l.iter().any(|s| {
-                matches!(
-                    s.situacao,
-                    SituacaoDoSistema::Baixando { .. } | SituacaoDoSistema::Conferindo
-                )
+        // `erro` é desta seção: quando ela sai da tela, a busca acaba.
+        while erro.try_with_untracked(|_| ()).is_some()
+            && let Some(andando) = lista.try_with_untracked(|l| {
+                l.iter().any(|s| {
+                    matches!(
+                        s.situacao,
+                        SituacaoDoSistema::Baixando { .. } | SituacaoDoSistema::Conferindo
+                    )
+                })
             })
-        }) {
+        {
             if !document().hidden() {
                 buscar().await;
             }
@@ -113,7 +157,7 @@ fn Sistemas(tela: RwSignal<Tela>, lista: RwSignal<Vec<SistemaDisponivel>>) -> im
         });
     });
     view! {
-        <h3>"Sistemas"</h3>
+        <h2>"Sistemas"</h2>
         <p class="suave">"O que dá para instalar numa máquina nova."</p>
         <p class="erro" role="alert">{erro}</p>
         <ul aria-label="Sistemas">

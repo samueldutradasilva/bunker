@@ -39,7 +39,7 @@ const TELA: &str = "/tela.html";
 
 /// Cada arquivo que a interface serve, e com que tipo. Nada além destes sai
 /// do disco, então não há caminho para manipular.
-const ARQUIVOS: [(&str, &str, &str); 8] = [
+const ARQUIVOS: [(&str, &str, &str); 9] = [
     ("/", "index.html", "text/html; charset=utf-8"),
     ("/estilo.css", "estilo.css", "text/css; charset=utf-8"),
     ("/inicio.js", "inicio.js", "text/javascript; charset=utf-8"),
@@ -55,6 +55,7 @@ const ARQUIVOS: [(&str, &str, &str); 8] = [
     ),
     (TELA, "tela.html", "text/html; charset=utf-8"),
     ("/tela.js", "tela.js", "text/javascript; charset=utf-8"),
+    ("/figtree.woff2", "figtree.woff2", "font/woff2"),
     ("/novnc.js", "novnc.js", "text/javascript; charset=utf-8"),
 ];
 
@@ -163,7 +164,7 @@ fn mesma_origem(cabecalhos: &HeaderMap) -> bool {
 
 /// Sem script embutido nem de fora. `wasm-unsafe-eval` só libera WebAssembly.
 const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; \
-     img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+     img-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 async fn cabecalhos(pedido: Request, proximo: Next) -> Response {
     let e_tela = pedido.uri().path() == TELA;

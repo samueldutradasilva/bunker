@@ -128,14 +128,6 @@ pub fn Arrumar(
                                     >
                                         "Subir"
                                     </button>
-                                    <button
-                                        class="leve"
-                                        aria-label=format!("Largura de {}", tipo.nome())
-                                        disabled=ocupado
-                                        on:click=move |_| ajustar(Painel::alternar_largura, tipo)
-                                    >
-                                        "Largura"
-                                    </button>
                                 }
                             })}
                     </li>

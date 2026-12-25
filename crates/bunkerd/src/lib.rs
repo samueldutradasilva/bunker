@@ -101,7 +101,9 @@ async fn para_api(
     app: apps::estado::AppInstalado,
 ) -> api::AppInstalado {
     let situacao = g.situacao(&id, &app).await;
+    let nome = g.catalogo().obter(&id).map(|m| m.metadados.nome.clone());
     api::AppInstalado {
+        nome: nome.unwrap_or_else(|| id.clone()),
         versao_disponivel: g.versao_disponivel(&id, &app.versao),
         permissoes_novas: g.permissoes_novas(&id, &app),
         id,

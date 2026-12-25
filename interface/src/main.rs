@@ -8,21 +8,24 @@
 
 mod api;
 mod blocos;
+mod icones;
+mod inicio;
 mod instalar;
 mod log;
 mod maquinas;
 mod virtuais;
 
 use api::Falha;
-use blocos::{Arrumar, Medida};
-use bunker_core::api::TipoDeOperacao;
+use blocos::Arrumar;
 use bunker_core::api::{AppInstalado, Operacao, Recursos};
 use bunker_core::painel::{Painel, TipoDeBloco};
+use icones::{IconeDoApp, Traco};
+use inicio::{Fundo, Inicio};
 use instalar::{Andamento, Catalogo, Confirmar, Remover};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use log::{Log, TextoDoLog};
-use maquinas::Maquinas;
+use maquinas::{EstadoDasMaquinas, Maquinas};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tela {
@@ -136,7 +139,8 @@ fn Entrar(ao_entrar: Callback<()>) -> impl IntoView {
         });
     };
     view! {
-        <main class="entrar">
+        <Fundo />
+        <main class="vidro entrar">
             <h1>"Bunker"</h1>
             <form on:submit=enviar>
                 <label for="senha">"Senha"</label>
@@ -173,104 +177,121 @@ fn PainelDoServidor(
         let nomes: Vec<String> = apps.with(|a| {
             a.iter()
                 .filter(|a| a.estado == "com-problema")
-                .map(|a| a.id.clone())
+                .map(|a| a.nome.clone())
                 .collect()
         });
         (!nomes.is_empty()).then(|| view! { <p class="problema" role="alert">{format!("Com problema: {}", nomes.join(", "))}</p> })
     };
-    let arrumando = RwSignal::new(false);
-    let bloco = move |tipo| match tipo {
-        TipoDeBloco::Apps => view! { <Apps apps operacoes mudou aviso /> }.into_any(),
-        TipoDeBloco::Maquinas => view! { <Maquinas tela /> }.into_any(),
-        medida => view! { <Medida tipo=medida recursos /> }.into_any(),
-    };
-    view! {
-        <header>
-            <h1>"Bunker"</h1>
-            <div class="botoes">
-                <button
-                    class="leve"
-                    aria-expanded=move || arrumando.get().to_string()
-                    on:click=move |_| arrumando.update(|a| *a = !*a)
-                >
-                    "Arrumar painel"
-                </button>
-                <button class="leve" on:click=sair>
-                    "Sair"
-                </button>
-            </div>
-        </header>
-        <main>
-            <p class="erro" role="alert">{aviso}</p>
-            {com_problema}
-            <Show when=move || arrumando.get()>
-                <Arrumar painel aviso tela />
-            </Show>
-            <Show when=move || painel.with(|p| p.blocos().is_empty())>
-                <p class="suave">"O painel está vazio. Escolha o que mostrar em “Arrumar painel”."</p>
-            </Show>
-            <div class="painel">
-                <For
-                    each=move || painel.with(|p| p.blocos().to_vec())
-                    key=|b| (b.tipo, b.largo)
-                    let:b
-                >
-                    <section class="bloco" class:largo=b.largo aria-label=b.tipo.nome()>
-                        <h2>{b.tipo.nome()}</h2>
-                        {bloco(b.tipo)}
-                    </section>
-                </For>
-            </div>
-        </main>
-    }
-}
-
-#[component]
-fn Apps(
-    apps: RwSignal<Vec<AppInstalado>>,
-    operacoes: RwSignal<Vec<Operacao>>,
-    mudou: Callback<()>,
-    aviso: RwSignal<Option<String>>,
-) -> impl IntoView {
+    let secao = RwSignal::new(Secao::do_endereco());
+    let ouvinte = window_event_listener(leptos::ev::hashchange, move |_| {
+        aviso.set(None);
+        secao.set(Secao::do_endereco());
+        window().scroll_to_with_x_and_y(0.0, 0.0);
+    });
+    on_cleanup(move || ouvinte.remove());
+    let maquinas = EstadoDasMaquinas::new(tela);
     let log = Log::new(mudou);
-    let vazio =
-        move || apps.with(Vec::is_empty) && operacoes.with(Vec::is_empty) && aviso.get().is_none();
-    // Operação de app que não está na lista de instalados: um que chega, ou
-    // um que saiu e deixou um erro (os dados não puderam ser apagados).
-    let chegando = move || {
-        let mut o = operacoes.get();
-        o.retain(|o| {
-            let saiu_bem = o.tipo == TipoDeOperacao::Remover && o.erro.is_none();
-            !saiu_bem && apps.with(|a| a.iter().all(|a| a.id != o.app))
-        });
-        o
+    let conteudo = move || match secao.get() {
+        Secao::Inicio => {
+            view! { <Inicio apps operacoes recursos painel aviso maquinas log mudou /> }.into_any()
+        }
+        Secao::Instalar => view! {
+            <section class="vidro pagina">
+                <h1>"Instalar um app"</h1>
+                <Catalogo apps operacoes mudou aviso />
+            </section>
+        }
+        .into_any(),
+        Secao::Maquinas => view! {
+            <section class="vidro pagina">
+                <h1>"Máquinas virtuais"</h1>
+                <Maquinas estado=maquinas />
+            </section>
+        }
+        .into_any(),
+        Secao::Ajustes => view! {
+            <section class="vidro pagina">
+                <h1>"Ajustes"</h1>
+                <h2>"O que aparece no início"</h2>
+                <Arrumar painel aviso tela />
+                <h2>"Sessão"</h2>
+                <div class="botoes">
+                    <button class="leve" on:click=sair>
+                        "Sair"
+                    </button>
+                </div>
+            </section>
+        }
+        .into_any(),
     };
     view! {
-        <Show when=vazio>
-            <p class="suave">"Nenhum app ainda."</p>
-        </Show>
-        <ul>
-            <For each=chegando key=|o| format!("{o:?}") let:o>
-                {
-                    let id = o.app.clone();
+        <Fundo />
+        <main class="casca">
+            {com_problema}
+            <p class="erro geral" role="alert">{aviso}</p>
+            {conteudo}
+        </main>
+        <nav class="barra" aria-label="Principal">
+            {Secao::TODAS
+                .map(|s| {
+                    let (nome, traco) = s.nome_e_traco();
                     view! {
-                        <li class="cartao" data-app=id.clone()>
-                            <strong>{id.clone()}</strong>
-                            <Andamento operacao=o mudou />
-                        </li>
+                        <a
+                            href=format!("#{}", s.endereco())
+                            aria-current=move || (secao.get() == s).then_some("page")
+                        >
+                            <Traco d=traco />
+                            {nome}
+                        </a>
                     }
-                }
-            </For>
-            // A chave é o app inteiro: mudou qualquer coisa nele, o cartão é refeito.
-            <For each=move || apps.get() key=|a| format!("{a:?}") let:app>
-                <Cartao app operacoes log mudou aviso />
-            </For>
-        </ul>
-        <Catalogo apps operacoes mudou aviso />
+                })
+                .collect_view()}
+        </nav>
     }
 }
 
-fn nome_do_estado(estado: &str) -> &'static str {
+/// As partes da interface. Cada uma tem um endereço (`#instalar`), para o
+/// botão de voltar do celular funcionar.
+#[derive(Clone, Copy, PartialEq)]
+enum Secao {
+    Inicio,
+    Instalar,
+    Maquinas,
+    Ajustes,
+}
+
+impl Secao {
+    const TODAS: [Self; 4] = [Self::Inicio, Self::Instalar, Self::Maquinas, Self::Ajustes];
+
+    fn endereco(self) -> &'static str {
+        match self {
+            Self::Inicio => "inicio",
+            Self::Instalar => "instalar",
+            Self::Maquinas => "maquinas",
+            Self::Ajustes => "ajustes",
+        }
+    }
+
+    fn nome_e_traco(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Inicio => ("Início", icones::INICIO),
+            Self::Instalar => ("Instalar", icones::INSTALAR),
+            Self::Maquinas => ("Máquinas", icones::MAQUINAS),
+            Self::Ajustes => ("Ajustes", icones::AJUSTES),
+        }
+    }
+
+    /// Endereço desconhecido é o início.
+    fn do_endereco() -> Self {
+        let hash = location().hash().unwrap_or_default();
+        Self::TODAS
+            .into_iter()
+            .find(|s| hash.strip_prefix('#') == Some(s.endereco()))
+            .unwrap_or(Self::Inicio)
+    }
+}
+
+pub fn nome_do_estado(estado: &str) -> &'static str {
     match estado {
         "rodando" => "Rodando",
         "parado" => "Parado",
@@ -281,7 +302,7 @@ fn nome_do_estado(estado: &str) -> &'static str {
 }
 
 #[component]
-fn Cartao(
+pub fn Cartao(
     app: AppInstalado,
     operacoes: RwSignal<Vec<Operacao>>,
     log: Log,
@@ -367,7 +388,8 @@ fn Cartao(
     view! {
         <li class="cartao" data-app=app.id.clone()>
             <div class="topo">
-                <strong>{app.id.clone()}</strong>
+                <IconeDoApp id=app.id.clone() />
+                <strong>{app.nome.clone()}</strong>
                 <span class=format!("estado {}", app.estado)>{nome_do_estado(&app.estado)}</span>
             </div>
             <p class="suave">
