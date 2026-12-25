@@ -2,6 +2,7 @@ use bunker_core::catalogo::Catalogo;
 use bunker_core::endereco::EnderecoLocal;
 use bunker_core::sistemas::ARQUIVO_SISTEMAS;
 use bunker_core::soquete::SOQUETE_PADRAO;
+use bunkerd::maquinas::{Maquinas, sistemas::Sistemas, virtuais::Virtuais};
 use bunkerd::web::{self, acesso};
 use clap::{Parser, Subcommand};
 use std::io::IsTerminal;
@@ -115,19 +116,21 @@ async fn main() -> ExitCode {
         });
 
     let acesso = Arc::new(acesso::Acesso::new(&opcoes.dados));
+    let executor = Arc::new(bunkerd::apps::executor::ExecutorReal);
+    let maquinas = Arc::new(Maquinas::new(executor.clone()));
+    let sistemas = Arc::new(Sistemas::new(sistemas, &opcoes.dados, executor.clone()));
     let estado = bunkerd::Estado {
+        virtuais: Arc::new(Virtuais::new(
+            maquinas.clone(),
+            sistemas.clone(),
+            &opcoes.dados,
+        )),
+        maquinas,
+        sistemas,
         gerenciador: Arc::new(bunkerd::apps::Gerenciador::new(
             Arc::new(catalogo),
             opcoes.dados.clone(),
-            Arc::new(bunkerd::apps::executor::ExecutorReal),
-        )),
-        maquinas: Arc::new(bunkerd::maquinas::Maquinas::new(Arc::new(
-            bunkerd::apps::executor::ExecutorReal,
-        ))),
-        sistemas: Arc::new(bunkerd::maquinas::sistemas::Sistemas::new(
-            sistemas,
-            &opcoes.dados,
-            Arc::new(bunkerd::apps::executor::ExecutorReal),
+            executor,
         )),
     };
     let resultado = async {

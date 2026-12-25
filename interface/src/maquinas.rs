@@ -1,9 +1,10 @@
 //! O bloco das máquinas virtuais: se o servidor está pronto, o que falta e
-//! os sistemas para instalar nelas.
+//! os sistemas para instalar nelas. As máquinas em si estão em `virtuais`.
 
 use crate::Tela;
 use crate::api::{self, Falha};
 use crate::blocos::tamanho;
+use crate::virtuais::Virtuais;
 use bunker_core::api::{SistemaDisponivel, SituacaoDoSistema};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -34,7 +35,10 @@ pub fn Maquinas(tela: RwSignal<Tela>) -> impl IntoView {
     let texto = move || match resposta.get() {
         None => view! { <p class="suave">"Conferindo o servidor…"</p> }.into_any(),
         Some(Err(m)) => view! { <p class="erro" role="alert">{m}</p> }.into_any(),
-        Some(Ok(m)) if m.faltas.is_empty() => view! { <Sistemas tela /> }.into_any(),
+        Some(Ok(m)) if m.faltas.is_empty() => {
+            let sistemas = RwSignal::new(Vec::new());
+            view! { <Virtuais tela sistemas /> <Sistemas tela lista=sistemas /> }.into_any()
+        }
         Some(Ok(m)) => {
             let faltas = m.faltas.into_iter().map(|f| view! { <li>{f.texto()}</li> });
             view! {
@@ -66,8 +70,7 @@ pub fn Maquinas(tela: RwSignal<Tela>) -> impl IntoView {
 }
 
 #[component]
-fn Sistemas(tela: RwSignal<Tela>) -> impl IntoView {
-    let lista = RwSignal::new(Vec::<SistemaDisponivel>::new());
+fn Sistemas(tela: RwSignal<Tela>, lista: RwSignal<Vec<SistemaDisponivel>>) -> impl IntoView {
     let erro = RwSignal::new(None::<String>);
     let buscar = move || async move {
         match api::sistemas().await {
@@ -110,9 +113,8 @@ fn Sistemas(tela: RwSignal<Tela>) -> impl IntoView {
         });
     });
     view! {
-        <p class="suave">
-            "O servidor está pronto. Baixe aqui o sistema que vai usar; criar a máquina chega na próxima versão."
-        </p>
+        <h3>"Sistemas"</h3>
+        <p class="suave">"O que dá para instalar numa máquina nova."</p>
         <p class="erro" role="alert">{erro}</p>
         <ul aria-label="Sistemas">
             <For each=move || lista.get() key=|s| format!("{s:?}") let:s>

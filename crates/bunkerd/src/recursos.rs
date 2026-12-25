@@ -27,6 +27,11 @@ pub async fn medir(dados: &Path) -> Result<Recursos> {
     })
 }
 
+/// A memória do servidor, em bytes.
+pub fn memoria_total() -> Result<u64> {
+    memoria(&std::fs::read_to_string("/proc/meminfo")?).map(|(total, _)| total)
+}
+
 /// O que os apps e as máquinas ainda podem ocupar, em bytes.
 pub fn disco_livre(pasta: &Path) -> Result<u64> {
     let disco = nix::sys::statvfs::statvfs(pasta)?;

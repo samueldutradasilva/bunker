@@ -33,6 +33,7 @@ pub struct Estado {
     pub gerenciador: Arc<Gerenciador>,
     pub maquinas: Arc<maquinas::Maquinas>,
     pub sistemas: Arc<maquinas::sistemas::Sistemas>,
+    pub virtuais: Arc<maquinas::virtuais::Virtuais>,
 }
 
 /// Monta as rotas da API. Um `Router` do axum é uma tabela

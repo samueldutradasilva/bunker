@@ -1,9 +1,12 @@
 //! Máquinas virtuais, pelo `virsh` (decisões 0004, 0019 e 0020).
 //!
 //! Aqui, a conferência: este servidor consegue ter máquinas, e com o
-//! isolamento de pé? Em `sistemas`, os sistemas para instalar nelas.
+//! isolamento de pé? Em `sistemas`, os sistemas para instalar nelas; em
+//! `virtuais`, as máquinas.
 
 pub mod sistemas;
+pub mod virsh_falso;
+pub mod virtuais;
 
 use crate::apps::executor::{Comando, Executor};
 use bunker_core::api::{FaltaParaMaquinas, Maquinas as Resposta};
@@ -27,6 +30,15 @@ const KVM: &str = "/sys/class/misc/kvm";
 
 /// Um libvirt travado não pode travar a página.
 const ESPERA: Duration = Duration::from_secs(5);
+/// Ligar uma máquina prepara disco, rede e AppArmor.
+const ESPERA_LONGA: Duration = Duration::from_secs(60);
+
+#[derive(Debug)]
+enum FalhaDoVirsh {
+    NaoInstalado,
+    Demorou,
+    Recusou(String),
+}
 
 pub struct Maquinas {
     executor: Arc<dyn Executor>,
@@ -59,8 +71,11 @@ impl Maquinas {
         let redes = match self.virsh(&["net-list", "--name"]).await {
             Ok(r) => r,
             // Sem o libvirt não dá para saber do resto.
-            Err(falta) => {
-                faltas.push(falta);
+            Err(falha) => {
+                faltas.push(match falha {
+                    FalhaDoVirsh::NaoInstalado => FaltaParaMaquinas::Libvirt,
+                    _ => FaltaParaMaquinas::LibvirtParado,
+                });
                 return Resposta { faltas };
             }
         };
@@ -86,18 +101,41 @@ impl Maquinas {
             .is_ok_and(|hora| hora.elapsed().is_ok_and(|idade| idade < VALIDADE_DO_SELO))
     }
 
-    async fn virsh(&self, args: &[&str]) -> Result<String, FaltaParaMaquinas> {
-        let args = ["-q", "-c", "qemu:///system"].iter().chain(args);
+    async fn virsh(&self, args: &[&str]) -> Result<String, FalhaDoVirsh> {
+        self.virsh_ate(args, ESPERA).await
+    }
+
+    async fn virsh_demorado(&self, args: &[&str]) -> Result<String, FalhaDoVirsh> {
+        self.virsh_ate(args, ESPERA_LONGA).await
+    }
+
+    async fn virsh_ate(&self, args: &[&str], espera: Duration) -> Result<String, FalhaDoVirsh> {
+        let args = [&["-q", "-c", "qemu:///system"], args].concat();
+        self.rodar_ate("virsh", &args, espera).await
+    }
+
+    async fn rodar(&self, programa: &str, args: &[&str]) -> Result<String, FalhaDoVirsh> {
+        self.rodar_ate(programa, args, ESPERA).await
+    }
+
+    async fn rodar_ate(
+        &self,
+        programa: &str,
+        args: &[&str],
+        espera: Duration,
+    ) -> Result<String, FalhaDoVirsh> {
         let comando = Comando {
-            programa: "virsh".into(),
-            args: args.map(|a| a.to_string()).collect(),
+            programa: programa.into(),
+            args: args.iter().map(|a| a.to_string()).collect(),
         };
-        match tokio::time::timeout(ESPERA, self.executor.executar(comando)).await {
-            Ok(Ok(s)) if s.sucesso => Ok(s.stdout),
+        match tokio::time::timeout(espera, self.executor.executar(comando)).await {
+            Err(_) => Err(FalhaDoVirsh::Demorou),
             Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-                Err(FaltaParaMaquinas::Libvirt)
+                Err(FalhaDoVirsh::NaoInstalado)
             }
-            _ => Err(FaltaParaMaquinas::LibvirtParado),
+            Ok(Err(e)) => Err(FalhaDoVirsh::Recusou(e.to_string())),
+            Ok(Ok(s)) if s.sucesso => Ok(s.stdout),
+            Ok(Ok(s)) => Err(FalhaDoVirsh::Recusou(s.stderr.trim().to_string())),
         }
     }
 }

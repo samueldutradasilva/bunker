@@ -167,6 +167,11 @@ async fn sem_sessao_nada_da_api_responde() {
         (Method::GET, "/api/maquinas"),
         (Method::GET, "/api/sistemas"),
         (Method::POST, "/api/sistemas/debian/baixar"),
+        (Method::GET, "/api/virtuais"),
+        (Method::POST, "/api/virtuais"),
+        (Method::POST, "/api/virtuais/casa/ligar"),
+        (Method::POST, "/api/virtuais/casa/remover"),
+        (Method::POST, "/api/sobras/casa/apagar"),
         (Method::POST, "/api/sistemas/debian/apagar"),
         (Method::GET, "/api/painel"),
         (Method::PUT, "/api/painel"),
@@ -762,4 +767,33 @@ async fn sistemas_so_aceitam_o_que_esta_na_lista_e_da_propria_pagina() {
         .await;
     assert_eq!(de_fora.status, StatusCode::FORBIDDEN);
     assert_eq!(w.bancada.executor.historico_de("curl").len(), 0);
+}
+
+#[tokio::test]
+async fn maquinas_recusam_pedido_estranho_ou_de_outra_pagina() {
+    let w = web();
+    let c = w.entrar().await;
+    let com_xml = r#"{"nome":"a","sistema":"debian","memoria_gb":1,"processadores":1,"disco_gb":5,"xml":"<x/>"}"#;
+    for (caminho, corpo, status) in [
+        ("/api/virtuais", com_xml, StatusCode::BAD_REQUEST),
+        ("/api/virtuais", "{}", StatusCode::BAD_REQUEST),
+        ("/api/virtuais/a/explodir", "", StatusCode::NOT_FOUND),
+        ("/api/virtuais/..%2Fa/ligar", "", StatusCode::BAD_REQUEST),
+        ("/api/virtuais/a/remover", "", StatusCode::BAD_REQUEST),
+        ("/api/sobras/a/apagar", "{}", StatusCode::BAD_REQUEST),
+        (
+            "/api/sobras/a/apagar",
+            r#"{"apagar_disco_de":"b"}"#,
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let r = w.pedir(Method::POST, caminho, Some(&c), corpo).await;
+        assert_eq!(r.status, status, "{caminho} {corpo}: {}", r.corpo);
+    }
+    let fora = Some("https://outro.exemplo.ts.net");
+    let r = w
+        .pedir_de(Method::POST, "/api/virtuais/a/forcar", Some(&c), "", fora)
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(w.bancada.executor.historico_de("virsh").len(), 0);
 }

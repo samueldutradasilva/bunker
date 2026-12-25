@@ -22,6 +22,15 @@ fn sem_sistemas() -> Arc<bunkerd::maquinas::sistemas::Sistemas> {
     ))
 }
 
+fn sem_virtuais() -> Arc<bunkerd::maquinas::virtuais::Virtuais> {
+    let pasta = std::path::Path::new("/nao/existe");
+    Arc::new(bunkerd::maquinas::virtuais::Virtuais::new(
+        maquinas_de_mentira(),
+        sem_sistemas(),
+        pasta,
+    ))
+}
+
 /// Sobe um bunkerd real num socket só dele, com o catálogo do repositório.
 async fn bunkerd_de_teste() -> PathBuf {
     let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo");
@@ -32,6 +41,7 @@ async fn bunkerd_de_teste() -> PathBuf {
     let estado = bunkerd::Estado {
         maquinas: maquinas_de_mentira(),
         sistemas: sem_sistemas(),
+        virtuais: sem_virtuais(),
         gerenciador: Arc::new(bunkerd::apps::Gerenciador::new(
             Arc::new(catalogo),
             dados,
@@ -100,6 +110,7 @@ async fn seguir_logs_pela_cli_recebe_as_linhas_ao_vivo() {
     let estado = bunkerd::Estado {
         maquinas: maquinas_de_mentira(),
         sistemas: sem_sistemas(),
+        virtuais: sem_virtuais(),
         gerenciador: Arc::new(
             bunkerd::apps::Gerenciador::new(
                 Arc::new(catalogo),

@@ -14,7 +14,10 @@ use bunkerd::apps::docker::{
     SituacaoDoConteiner::{self, *},
 };
 use bunkerd::apps::executor::{Comando, Executor, ExecutorFalso, Futuro, Saida};
+use bunkerd::maquinas::Maquinas;
 use bunkerd::maquinas::sistemas::Sistemas;
+use bunkerd::maquinas::virsh_falso::VirshFalso;
+use bunkerd::maquinas::virtuais::{Servidor, Virtuais};
 use bunkerd::web::{self, acesso};
 use std::path::Path;
 use std::sync::Arc;
@@ -161,21 +164,18 @@ async fn main() {
     definir("vaultwarden", Rodando);
     definir("home-assistant", Reiniciando);
     // Na primeira conferência falta a rede das máquinas; depois, nada.
-    let executor_das_maquinas = Arc::new(ExecutorFalso::default());
-    let quem_responde = executor_das_maquinas.clone();
-    tokio::spawn(async move {
-        while !quem_responde
-            .historico()
-            .iter()
-            .any(|l| l.contains("net-dumpxml"))
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-        quem_responde.responder("net-list", "bunker\n");
-        quem_responde.responder("net-dumpxml", "<bridge name='bunker0' stp='on'/>");
-    });
-    let maquinas =
-        bunkerd::maquinas::Maquinas::new(executor_das_maquinas.clone()).com_sinais_em(dados.path());
+    let virsh = Arc::new(VirshFalso::default());
+    *virsh.sem_rede.lock().unwrap() = 1;
+    let maquinas = Arc::new(Maquinas::new(virsh).com_sinais_em(dados.path()));
+    let sistemas = Arc::new(sistemas_de_mentira(dados.path()));
+    let servidor = |_: &Path| {
+        Ok(Servidor {
+            memoria: 6 << 30,
+            processadores: 4,
+            disco_livre: 40 << 30,
+        })
+    };
+    let virtuais = Virtuais::new(maquinas.clone(), sistemas.clone(), dados.path());
     for sinal in ["selo", "kvm"] {
         std::fs::write(dados.path().join(sinal), "").unwrap();
     }
@@ -205,8 +205,9 @@ async fn main() {
     let rotas = web::rotas_web(
         bunkerd::Estado {
             gerenciador: Arc::new(gerenciador),
-            maquinas: Arc::new(maquinas),
-            sistemas: Arc::new(sistemas_de_mentira(dados.path())),
+            maquinas,
+            sistemas,
+            virtuais: Arc::new(virtuais.com_servidor(servidor)),
         },
         Arc::new(acesso::Acesso::new(dados.path())),
         web::Arquivos::carregar(&raiz.join("interface/dist"))

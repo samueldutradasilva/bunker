@@ -29,7 +29,7 @@ fi
 
 echo "== QEMU e libvirt"
 faltam=()
-for pacote in qemu-system-x86 qemu-utils libvirt-daemon-system libvirt-clients dnsmasq-base iptables nftables; do
+for pacote in qemu-system-x86 qemu-utils libvirt-daemon-system libvirt-clients dnsmasq-base iptables nftables acl; do
   dpkg-query -W -f='${Status}' "$pacote" 2>/dev/null | grep -q 'ok installed' || faltam+=("$pacote")
 done
 if (( ${#faltam[@]} )); then
@@ -62,4 +62,16 @@ fi
 $VIRSH net-autostart "$REDE"
 $VIRSH net-list --name | grep -qx "$REDE" || $VIRSH net-start "$REDE"
 nft list table inet bunker_maquinas >/dev/null
+
+USUARIO=bunker
+DADOS=/var/lib/bunker
+if id "$USUARIO" >/dev/null 2>&1; then
+  echo "== Permissões do serviço $USUARIO"
+  usermod -aG libvirt "$USUARIO"
+  install -D -m 0644 "$FONTE/bunkerd-maquinas.conf" /etc/systemd/system/bunkerd.service.d/maquinas.conf
+  # O QEMU roda como outro usuário e precisa chegar aos discos. Ele atravessa a
+  # pasta, sem poder listá-la nem ler o que é dos apps (decisão 0023).
+  install -d -o "$USUARIO" -g "$USUARIO" -m 0750 "$DADOS"
+  setfacl -m u:libvirt-qemu:x "$DADOS"
+fi
 echo "Pronto: a rede das máquinas está de pé e isolada."

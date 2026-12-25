@@ -61,11 +61,7 @@ echo "== Máquinas virtuais"
 # Falhar aqui não impede os apps: a página do Bunker diz o que faltou.
 if [[ ! -e /dev/kvm ]]; then
   echo "   este servidor não oferece KVM; pulando"
-elif bash "$FONTE/scripts/preparar-maquinas.sh"; then
-  usermod -aG libvirt "$USUARIO"
-  install -d -m 0755 /etc/systemd/system/bunkerd.service.d
-  install -m 0644 "$FONTE/deploy/maquinas/bunkerd-maquinas.conf" /etc/systemd/system/bunkerd.service.d/maquinas.conf
-else
+elif ! bash "$FONTE/scripts/preparar-maquinas.sh"; then
   echo "   ⚠ a preparação das máquinas falhou; o resto da instalação continua" >&2
 fi
 
