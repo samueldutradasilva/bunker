@@ -28,23 +28,6 @@ impl Alvo {
     }
 }
 
-/// O fundo: um céu, um sol e quatro morros. As cores estão no CSS e seguem o
-/// modo claro ou escuro do aparelho.
-#[component]
-pub fn Fundo() -> impl IntoView {
-    view! {
-        <div class="fundo" aria-hidden="true">
-            <span class="sol"></span>
-            <svg viewBox="0 0 1280 400" preserveAspectRatio="none">
-                <path d="M0 100C256 140 410 60 666 100S1088 140 1280 84V400H0Z" />
-                <path d="M0 175C256 135 410 215 666 175S1088 135 1280 191V400H0Z" />
-                <path d="M0 250C256 290 410 210 666 250S1088 290 1280 234V400H0Z" />
-                <path d="M0 325C256 285 410 365 666 325S1088 285 1280 341V400H0Z" />
-            </svg>
-        </div>
-    }
-}
-
 #[component]
 fn Relogio() -> impl IntoView {
     const DIAS: [&str; 7] = [

@@ -23,7 +23,7 @@ A barra de baixo leva às quatro partes: Início, Instalar, Máquinas e Ajustes.
 
 **Início** mostra o uso de processador, memória e disco (o disco em que ficam os dados dos apps), e um atalho para cada app e máquina. Tocar no atalho abre o app, ou a tela da máquina ligada. Os três pontos abrem as opções: iniciar, parar, reiniciar, log, atualizar e remover. A busca filtra os atalhos.
 
-**Ajustes** escolhe o que aparece no início e em que ordem, e vale para todos os seus aparelhos. "Desfazer" volta a última mudança. O aviso de app com problema aparece sempre. É também onde se sai.
+**Ajustes** escolhe o fundo, o que aparece no início e em que ordem. Vale para todos os seus aparelhos. "Desfazer" volta a última mudança. O aviso de app com problema aparece sempre. É também onde se sai.
 
 As cores seguem o modo claro ou escuro do aparelho.
 

@@ -8,6 +8,7 @@
 
 mod api;
 mod blocos;
+mod fundo;
 mod icones;
 mod inicio;
 mod instalar;
@@ -18,9 +19,10 @@ mod virtuais;
 use api::Falha;
 use blocos::Arrumar;
 use bunker_core::api::{AppInstalado, Operacao, Recursos};
-use bunker_core::painel::{Painel, TipoDeBloco};
+use bunker_core::painel::{Fundo, Painel, TipoDeBloco};
+use fundo::Desenho;
 use icones::{IconeDoApp, Traco};
-use inicio::{Fundo, Inicio};
+use inicio::Inicio;
 use instalar::{Andamento, Catalogo, Confirmar, Remover};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -139,7 +141,7 @@ fn Entrar(ao_entrar: Callback<()>) -> impl IntoView {
         });
     };
     view! {
-        <Fundo />
+        <Desenho fundo=Fundo::default() />
         <main class="vidro entrar">
             <h1>"Bunker"</h1>
             <form on:submit=enviar>
@@ -189,6 +191,7 @@ fn PainelDoServidor(
         window().scroll_to_with_x_and_y(0.0, 0.0);
     });
     on_cleanup(move || ouvinte.remove());
+    let fundo = Memo::new(move |_| painel.with(Painel::fundo));
     let maquinas = EstadoDasMaquinas::new(tela);
     let log = Log::new(mudou);
     let conteudo = move || match secao.get() {
@@ -212,7 +215,6 @@ fn PainelDoServidor(
         Secao::Ajustes => view! {
             <section class="vidro pagina">
                 <h1>"Ajustes"</h1>
-                <h2>"O que aparece no início"</h2>
                 <Arrumar painel aviso tela />
                 <h2>"Sessão"</h2>
                 <div class="botoes">
@@ -225,7 +227,7 @@ fn PainelDoServidor(
         .into_any(),
     };
     view! {
-        <Fundo />
+        {move || view! { <Desenho fundo=fundo.get() /> }}
         <main class="casca">
             {com_problema}
             <p class="erro geral" role="alert">{aviso}</p>

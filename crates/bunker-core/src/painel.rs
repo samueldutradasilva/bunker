@@ -44,9 +44,61 @@ pub struct Bloco {
     pub largo: bool,
 }
 
+/// O desenho atrás de tudo. Só nomes desta lista: ninguém manda endereço,
+/// arquivo ou estilo.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Fundo {
+    #[default]
+    Morros,
+    Mar,
+    Montanhas,
+    Dunas,
+    Liso,
+}
+
+impl Fundo {
+    pub const TODOS: [Self; 5] = [
+        Self::Morros,
+        Self::Mar,
+        Self::Montanhas,
+        Self::Dunas,
+        Self::Liso,
+    ];
+
+    /// O mesmo nome do JSON.
+    pub fn nome(self) -> &'static str {
+        match self {
+            Self::Morros => "morros",
+            Self::Mar => "mar",
+            Self::Montanhas => "montanhas",
+            Self::Dunas => "dunas",
+            Self::Liso => "liso",
+        }
+    }
+
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            Self::Morros => "Morros",
+            Self::Mar => "Mar",
+            Self::Montanhas => "Montanhas",
+            Self::Dunas => "Dunas",
+            Self::Liso => "Liso",
+        }
+    }
+
+    fn e_o_padrao(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Painel {
     blocos: Vec<Bloco>,
+    /// Fora do JSON quando é o padrão: assim uma versão anterior do Bunker,
+    /// que não conhece o campo, ainda lê o painel de quem nunca o trocou.
+    #[serde(skip_serializing_if = "Fundo::e_o_padrao")]
+    fundo: Fundo,
 }
 
 /// O que chega de fora, antes de conferir.
@@ -54,13 +106,17 @@ pub struct Painel {
 #[serde(deny_unknown_fields)]
 struct Pedido {
     blocos: Vec<Bloco>,
+    #[serde(default)]
+    fundo: Fundo,
 }
 
 /// Ler um `Painel` já confere: não existe painel com bloco repetido.
 impl<'de> Deserialize<'de> for Painel {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let pedido = Pedido::deserialize(d)?;
-        Self::novo(pedido.blocos).ok_or_else(|| serde::de::Error::custom("bloco repetido"))
+        let painel =
+            Self::novo(pedido.blocos).ok_or_else(|| serde::de::Error::custom("bloco repetido"))?;
+        Ok(painel.com_fundo(pedido.fundo))
     }
 }
 
@@ -70,7 +126,21 @@ impl Painel {
             .iter()
             .enumerate()
             .any(|(i, b)| blocos[..i].iter().any(|a| a.tipo == b.tipo));
-        (!repetido).then_some(Self { blocos })
+        (!repetido).then_some(Self {
+            blocos,
+            fundo: Fundo::default(),
+        })
+    }
+
+    pub fn fundo(&self) -> Fundo {
+        self.fundo
+    }
+
+    pub fn com_fundo(&self, fundo: Fundo) -> Self {
+        Self {
+            fundo,
+            ..self.clone()
+        }
     }
 
     pub fn blocos(&self) -> &[Bloco] {
@@ -93,7 +163,10 @@ impl Painel {
                 largo: Self::nasce_largo(tipo),
             }),
         }
-        Self { blocos }
+        Self {
+            blocos,
+            fundo: self.fundo,
+        }
     }
 
     pub fn alternar_largura(&self, tipo: TipoDeBloco) -> Self {
@@ -123,6 +196,7 @@ impl Default for Painel {
                     largo: Self::nasce_largo(tipo),
                 })
                 .to_vec(),
+            fundo: Fundo::default(),
         }
     }
 }
@@ -153,5 +227,24 @@ mod testes {
             [Processador, Disco, Apps, Maquinas, Memoria]
         );
         assert!(p.alternar_largura(Disco).blocos()[2].largo);
+    }
+
+    #[test]
+    fn o_fundo_sobrevive_as_outras_mudancas_e_ao_json() {
+        for fundo in Fundo::TODOS {
+            let p = Painel::default().com_fundo(fundo);
+            assert_eq!(p.alternar(Disco).subir(Apps).fundo(), fundo);
+            let json = serde_json::to_string(&p).unwrap();
+            assert_eq!(serde_json::from_str::<Painel>(&json).unwrap(), p);
+            let tem_nome = json.contains(&format!(r#""fundo":"{}""#, fundo.nome()));
+            assert_eq!(tem_nome, fundo != Fundo::default(), "{json}");
+        }
+        // Painel guardado antes de haver fundo, e um nome inventado.
+        let antigo: Painel = serde_json::from_str(r#"{"blocos":[]}"#).unwrap();
+        assert_eq!(antigo.fundo(), Fundo::Morros);
+        for ruim in ["foto", "../mar", "url(https://x)", ""] {
+            let json = format!(r#"{{"blocos":[],"fundo":"{ruim}"}}"#);
+            assert!(serde_json::from_str::<Painel>(&json).is_err(), "{ruim}");
+        }
     }
 }

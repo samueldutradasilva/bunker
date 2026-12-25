@@ -1,6 +1,6 @@
 # 0025: Tela inicial de atalhos, com barra embaixo e uma folha de opções
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 24, 2026-12-25)
 - Data: 2026-12-25
 - Decidido por: usuário (arranjo e cores), agente (o resto)
 - Relaciona: [0002](0002-interface-leptos-csr.md), [0012](0012-integracao-agentica-no-bunker.md), [0014](0014-interface-sem-trunk.md)
@@ -31,4 +31,4 @@ O aviso de app com problema fica no topo de todas as seções.
 ## Consequências
 - A interface passou de 210 para 243 KB comprimida; o limite é 300.
 - App novo no catálogo precisa de um desenho em `interface/src/icones.rs`, ou fica com a letra.
-- Trocar o fundo ainda não dá. É a próxima etapa.
+- Trocar o fundo ficou para a etapa seguinte (decisão [0026](0026-fundos-prontos.md)).
