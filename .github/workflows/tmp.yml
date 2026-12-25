@@ -1,0 +1,22 @@
+name: tmp
+on: { push: { branches: [claude/tmp-somas] } }
+permissions: { contents: read }
+jobs:
+  somas:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sudo apt-get install -y -q debian-keyring ubuntu-keyring gpgv qemu-utils >/dev/null 2>&1
+          U=https://cloud-images.ubuntu.com/releases/26.04
+          curl -fsSL $U/ | grep -oE 'href="release[^"]*"' | sort -u | tail -5
+          curl -fsSL $U/release/SHA256SUMS -o u; curl -fsSL $U/release/SHA256SUMS.gpg -o u.sig; grep 'cloudimg-amd64.img' u
+          for k in /usr/share/keyrings/ubuntu*.gpg; do echo $k; gpgv --keyring $k u.sig u && break; done; true
+          D=https://cloud.debian.org/images/cloud/trixie
+          curl -fsSL $D/ | grep -oE 'href="[^"]*"' | tail -6
+          L=$(curl -fsSL $D/ | grep -oE 'href="20[0-9-]+/"' | tail -1 | cut -d'"' -f2); echo "L=$L"
+          curl -fsSL $D/$L | grep -oE 'href="[^"]*(amd64|SUM)[^"]*"'
+          curl -fsSL $D/${L}SHA512SUMS | grep 'generic-amd64.*qcow2'
+          F=$(curl -fsSL $D/${L}SHA512SUMS | awk '/debian-13-generic-amd64.*qcow2/{print $2}')
+          curl -sSLO $D/$L$F; curl -fsSL $D/${L}SHA512SUMS | grep " $F\$" | sha512sum -c; sha256sum $F; stat -c %s $F; qemu-img info $F
+          R=$(curl -fsSL $U/ | grep -oE 'href="release-[0-9.]+/"' | sort | tail -1 | cut -d'"' -f2); echo "R=$R"
+          curl -sSLO $U/$R/ubuntu-26.04-server-cloudimg-amd64.img; sha256sum *.img; stat -c %s *.img; qemu-img info *.img; curl -fsSL $U/$R/SHA256SUMS | cmp - u && echo mesma
