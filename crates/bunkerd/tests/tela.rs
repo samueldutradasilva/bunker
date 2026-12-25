@@ -68,10 +68,7 @@ async fn bancada(qemu: Qemu) -> Bancada {
     estado.virtuais = Arc::new(Virtuais::new(maquinas, sistemas, dados.path()));
 
     let pasta = tempfile::tempdir().unwrap();
-    for a in
-        "index.html estilo.css inicio.js interface.js interface_bg.wasm tela.html tela.js novnc.js"
-            .split(' ')
-    {
+    for a in Arquivos::nomes() {
         std::fs::write(pasta.path().join(a), "").unwrap();
     }
     definir_senha(&arquivo_de_acesso(dados.path()), SENHA).unwrap();

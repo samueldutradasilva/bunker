@@ -17,13 +17,7 @@ fn modo(p: &Path) -> u32 {
 #[test]
 fn o_bunkerd_so_abre_a_porta_da_interface() {
     let d = tempfile::tempdir().unwrap();
-    for nome in [
-        "index.html",
-        "estilo.css",
-        "inicio.js",
-        "interface.js",
-        "interface_bg.wasm",
-    ] {
+    for nome in bunkerd::web::Arquivos::nomes() {
         std::fs::write(d.path().join(nome), "").unwrap();
     }
     let soquete = d.path().join("api.sock");

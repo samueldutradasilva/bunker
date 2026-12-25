@@ -63,6 +63,11 @@ const ARQUIVOS: [(&str, &str, &str); 8] = [
 pub struct Arquivos(Arc<Vec<(&'static str, &'static str, axum::body::Bytes)>>);
 
 impl Arquivos {
+    /// Os nomes que `carregar` procura na pasta.
+    pub fn nomes() -> [&'static str; ARQUIVOS.len()] {
+        ARQUIVOS.map(|(_, nome, _)| nome)
+    }
+
     pub fn carregar(pasta: &Path) -> std::io::Result<Self> {
         let mut lidos = Vec::new();
         for (rota, nome, tipo) in ARQUIVOS {
