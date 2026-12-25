@@ -110,6 +110,52 @@ pub struct Recursos {
     pub disco_usado: u64,
 }
 
+/// Uma coisa que falta para o servidor ter máquinas virtuais.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FaltaParaMaquinas {
+    Libvirt,
+    LibvirtParado,
+    Kvm,
+    Rede,
+    Isolamento,
+}
+
+impl FaltaParaMaquinas {
+    /// O que falta e o que fazer, pronto para mostrar.
+    pub fn texto(self) -> &'static str {
+        match self {
+            Self::Libvirt => {
+                "O programa que cuida das máquinas (libvirt) não está instalado. \
+                 No servidor, rode de novo scripts/instalar-bunker.sh."
+            }
+            Self::LibvirtParado => {
+                "O programa que cuida das máquinas (libvirt) não respondeu. \
+                 No servidor, veja: systemctl status libvirtd"
+            }
+            Self::Kvm => {
+                "O processador não oferece virtualização (KVM) a este servidor. \
+                 Ligue-a na BIOS ou, se ele já é uma máquina virtual, no programa que a roda."
+            }
+            Self::Rede => {
+                "A rede isolada das máquinas não está de pé. \
+                 No servidor, rode: sudo bash scripts/preparar-maquinas.sh"
+            }
+            Self::Isolamento => {
+                "A regra que separa as máquinas da sua casa não foi conferida nos últimos minutos. \
+                 No servidor, veja: systemctl status bunker-isolamento.timer"
+            }
+        }
+    }
+}
+
+/// Resposta de `GET /maquinas`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Maquinas {
+    /// Vazia: o servidor está pronto.
+    pub faltas: Vec<FaltaParaMaquinas>,
+}
+
 /// Corpo de `POST /api/entrar`, da interface web. Sem `Debug`, para a senha
 /// não ir parar num log por engano.
 #[derive(Clone, Serialize, Deserialize)]

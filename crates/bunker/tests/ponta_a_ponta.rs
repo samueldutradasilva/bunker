@@ -5,6 +5,13 @@ use bunker_core::catalogo::Catalogo;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+fn maquinas_de_mentira() -> Arc<bunkerd::maquinas::Maquinas> {
+    let executor = Arc::new(bunkerd::apps::executor::ExecutorFalso::default());
+    let sinais = tempfile::tempdir().unwrap();
+    std::fs::write(sinais.path().join("kvm"), "").unwrap();
+    Arc::new(bunkerd::maquinas::Maquinas::new(executor).com_sinais_em(&sinais.keep()))
+}
+
 /// Sobe um bunkerd real num socket só dele, com o catálogo do repositório.
 async fn bunkerd_de_teste() -> PathBuf {
     let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalogo");
@@ -13,6 +20,7 @@ async fn bunkerd_de_teste() -> PathBuf {
     let executor = Arc::new(bunkerd::apps::executor::ExecutorFalso::default());
     let dados = tempfile::tempdir().unwrap().keep();
     let estado = bunkerd::Estado {
+        maquinas: maquinas_de_mentira(),
         gerenciador: Arc::new(bunkerd::apps::Gerenciador::new(
             Arc::new(catalogo),
             dados,
@@ -79,6 +87,7 @@ async fn seguir_logs_pela_cli_recebe_as_linhas_ao_vivo() {
     let (catalogo, _) = Catalogo::carregar(&raiz).unwrap();
     let docker = Arc::new(bunkerd::apps::docker::LeitorFalso::default());
     let estado = bunkerd::Estado {
+        maquinas: maquinas_de_mentira(),
         gerenciador: Arc::new(
             bunkerd::apps::Gerenciador::new(
                 Arc::new(catalogo),
@@ -166,4 +175,15 @@ async fn sem_permissao_no_socket_o_erro_diz_como_resolver() {
     assert!(erro.to_string().contains("bunker-dono"), "{erro}");
     std::fs::set_permissions(&soquete, std::fs::Permissions::from_mode(0o600)).unwrap();
     Cliente::new(&soquete).versao().await.unwrap();
+}
+
+#[tokio::test]
+async fn maquinas_diz_o_que_falta() {
+    let m = Cliente::new(bunkerd_de_teste().await)
+        .maquinas()
+        .await
+        .unwrap();
+    let texto = bunker::formatar_maquinas(&m);
+    assert!(texto.contains("A rede isolada das máquinas"), "{texto}");
+    assert!(!texto.contains("KVM"), "{texto}");
 }

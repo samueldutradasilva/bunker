@@ -57,6 +57,18 @@ usermod -aG docker "$USUARIO"
 # Quem estiver neste grupo usa o comando "bunker" sem sudo (decisão 0015).
 getent group "$GRUPO_DONO" >/dev/null || groupadd --system "$GRUPO_DONO"
 
+echo "== Máquinas virtuais"
+# Falhar aqui não impede os apps: a página do Bunker diz o que faltou.
+if [[ ! -e /dev/kvm ]]; then
+  echo "   este servidor não oferece KVM; pulando"
+elif bash "$FONTE/scripts/preparar-maquinas.sh"; then
+  usermod -aG libvirt "$USUARIO"
+  install -d -m 0755 /etc/systemd/system/bunkerd.service.d
+  install -m 0644 "$FONTE/deploy/maquinas/bunkerd-maquinas.conf" /etc/systemd/system/bunkerd.service.d/maquinas.conf
+else
+  echo "   ⚠ a preparação das máquinas falhou; o resto da instalação continua" >&2
+fi
+
 echo "== Binários e catálogo"
 install -m 0755 "$BINARIOS/bunkerd" /usr/local/bin/bunkerd
 install -m 0755 "$BINARIOS/bunker" /usr/local/bin/bunker
@@ -88,6 +100,7 @@ done
 systemctl --no-pager --lines=5 status bunkerd.service || true
 /usr/local/bin/bunker versao
 /usr/local/bin/bunker apps catalogo
+/usr/local/bin/bunker maquinas
 echo
 echo "O comando bunker agora pede sudo. Para usar sem sudo:"
 echo "  sudo usermod -aG $GRUPO_DONO SEU-USUARIO   (e abra outra sessão)"

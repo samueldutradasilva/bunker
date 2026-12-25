@@ -1,0 +1,8 @@
+<network>
+  <name>bunker</name>
+  <forward mode='nat'/>
+  <bridge name='bunker0' stp='on' delay='0'/>
+  <ip address='10.77.0.1' netmask='255.255.255.0'>
+    <dhcp><range start='10.77.0.10' end='10.77.0.200'/></dhcp>
+  </ip>
+</network>

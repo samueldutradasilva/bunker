@@ -40,6 +40,7 @@ meter { width: 100%; height: 0.75rem; }
 .topo { display: flex; justify-content: space-between; gap: 0.5rem; }
 .botoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .cartao .botoes { margin-top: 0.75rem; }
+.maquinas .botoes { margin-top: 0.75rem; }
 .catalogo { margin: 0.75rem 0; }
 .confirmar { border-top: 1px solid var(--linha); margin-top: 0.75rem; padding-top: 0.5rem; }
 ul.simples { display: block; list-style: disc; padding-left: 1.25rem; }

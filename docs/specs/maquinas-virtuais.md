@@ -1,8 +1,8 @@
 # Spec: Máquinas virtuais (V1, marco 3)
 
-- Status: proposta
+- Status: aceita
 - Data: 2026-12-24
-- Decisões: [0004](../decisoes/0004-compose-cli-e-libvirt.md), [0019](../decisoes/0019-rede-das-maquinas.md), [0020](../decisoes/0020-como-guardar-as-maquinas.md)
+- Decisões: [0004](../decisoes/0004-compose-cli-e-libvirt.md), [0019](../decisoes/0019-rede-das-maquinas.md), [0020](../decisoes/0020-como-guardar-as-maquinas.md), [0021](../decisoes/0021-isolamento-sempre-conferido.md)
 
 ## Problema
 Alguns programas não cabem num contêiner: um Windows, um Linux inteiro para experimentar, ou um agente que o dono não quer perto dos outros apps. Hoje isso exige outro computador ou o painel do Umbrel.

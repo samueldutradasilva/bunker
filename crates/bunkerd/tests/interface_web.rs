@@ -164,6 +164,7 @@ async fn sem_sessao_nada_da_api_responde() {
         (Method::POST, "/api/apps/whoami/atualizar"),
         (Method::POST, "/api/apps/whoami/remover"),
         (Method::GET, "/api/recursos"),
+        (Method::GET, "/api/maquinas"),
         (Method::GET, "/api/painel"),
         (Method::PUT, "/api/painel"),
         (Method::POST, "/api/painel/desfazer"),

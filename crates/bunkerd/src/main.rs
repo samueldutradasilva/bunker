@@ -110,6 +110,9 @@ async fn main() -> ExitCode {
             opcoes.dados.clone(),
             Arc::new(bunkerd::apps::executor::ExecutorReal),
         )),
+        maquinas: Arc::new(bunkerd::maquinas::Maquinas::new(Arc::new(
+            bunkerd::apps::executor::ExecutorReal,
+        ))),
     };
     let resultado = async {
         let listener =

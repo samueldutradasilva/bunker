@@ -25,6 +25,8 @@ enum Comando {
         #[command(subcommand)]
         comando: Option<ComandoApps>,
     },
+    /// Diz se o servidor pode ter máquinas virtuais e, se não, o que falta.
+    Maquinas,
 }
 
 #[derive(Subcommand)]
@@ -83,6 +85,10 @@ async fn main() -> ExitCode {
             println!("bunker  {VERSAO}");
             println!("bunkerd {}", v.bunkerd);
         }),
+        Comando::Maquinas => cliente
+            .maquinas()
+            .await
+            .map(|m| print!("{}", bunker::formatar_maquinas(&m))),
         Comando::Apps { comando: None } => cliente
             .instalados()
             .await

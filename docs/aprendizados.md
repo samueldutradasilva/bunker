@@ -66,3 +66,9 @@ No painel, o campo de nome já põe `svc:`. Quem escreve `svc:bunker` cria o `sv
 
 ## Fechar o componente mata o que ele guardava (2026-12-24)
 Na tela de remover, a caixa fechava (`aberto.set(false)`) e só depois a tarefa lia o `StoredValue` dela. Fechada, o valor já não existe, e o pedido nunca saía. Copie o que a tarefa precisa antes de fechar. O teste no navegador pegou; os testes do servidor não tinham como.
+
+## O libvirt só enxerga um gancho novo depois de reiniciar (2026-12-24)
+Pôr um arquivo em `/etc/libvirt/hooks/network.d` com o `libvirtd` já de pé não faz nada, e nada avisa: a rede subiu sem a regra de isolamento. O `preparar-maquinas.sh` reinicia o libvirt quando o gancho muda e, no fim, confere se a tabela existe.
+
+## `HTTPServer` do Python trava numa rede sem DNS (2026-12-24)
+Ao abrir a porta, ele pergunta ao DNS o nome do endereço. Num `ip netns` isolado, isso demora mais que o teste, e o caso de controle dizia que a casa era inalcançável. Use `socketserver.ThreadingTCPServer` e espere a porta responder antes de testar.

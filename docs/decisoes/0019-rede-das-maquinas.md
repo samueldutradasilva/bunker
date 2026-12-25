@@ -1,6 +1,6 @@
 # 0019: As máquinas virtuais navegam, mas não alcançam a casa, por uma regra própria do sistema
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 19, 2026-12-24)
 - Data: 2026-12-24
 - Decidido por: usuário (rede isolada, com internet), agente (como)
 - Pesquisa: [conteineres-e-vms, atualização de 2026-12-24](../pesquisa/2026-12-15-conteineres-e-vms.md)

@@ -1,0 +1,22 @@
+# O que uma máquina virtual do Bunker alcança (decisão 0019): a internet por
+# IPv4 e, no servidor, só o DHCP e o DNS da própria rede.
+#
+# As três primeiras linhas trocam a tabela inteira de uma vez, sem um instante
+# sem regra. Vale para tudo o que entra pela ponte bunker0.
+table inet bunker_maquinas
+delete table inet bunker_maquinas
+table inet bunker_maquinas {
+  chain encaminhar {
+    type filter hook forward priority filter - 10; policy accept;
+    iifname != "bunker0" accept
+    meta nfproto ipv6 drop
+    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3 } drop
+  }
+  chain entrar {
+    type filter hook input priority filter - 10; policy accept;
+    iifname != "bunker0" accept
+    meta l4proto { tcp, udp } th dport 53 accept
+    udp dport 67 accept
+    drop
+  }
+}
