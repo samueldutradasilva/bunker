@@ -36,44 +36,77 @@ pub fn conferir(p: &Preparo) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// A área de trabalho é um serviço da máquina, e não um passo do cloud-init:
-/// se ela for desligada no meio ou estiver sem internet, tenta de novo ao ligar.
+/// O que precisa de internet é um serviço da máquina, e não um passo do
+/// cloud-init: se ela for desligada no meio ou estiver sem rede, tenta de novo
+/// ao ligar.
 const SERVICO: &str = "[Unit]
-Description=Instala a área de trabalho pedida no Bunker
+Description=Teclado e área de trabalho pedidos no Bunker
 Wants=network-online.target
 After=network-online.target
-ConditionPathExists=!/var/lib/bunker-janelas-prontas
+ConditionPathExists=!/var/lib/bunker-preparada
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/bunker-janelas
+ExecStart=/usr/local/sbin/bunker-preparar
 TimeoutStartSec=infinity
 
 [Install]
 WantedBy=multi-user.target
 ";
 
-const INSTALADOR: &str = r#"#!/bin/sh
+/// `JANELAS` e `TECLADO` são trocados em `descrever`. Os avisos vão sem acento
+/// porque aparecem antes de o console saber desenhá-los.
+const PREPARAR: &str = r#"#!/bin/sh
 export DEBIAN_FRONTEND=noninteractive
+JANELAS="@JANELAS@"
 AVISO=/etc/issue.d/bunker.issue
-if dpkg --configure -a \
-  && apt-get -q -o DPkg::Lock::Timeout=900 update \
-  && apt-get -q -y -o DPkg::Lock::Timeout=900 install PACOTES
-then
+
+avisar() {
+  mkdir -p /etc/issue.d
+  printf "$1" > "$AVISO"
+  # Mostra o aviso, se ninguem entrou ainda.
+  [ -n "$(who)" ] || systemctl --no-block restart getty@tty1
+}
+pacotes() { apt-get -q -y -o DPkg::Lock::Timeout=900 "$@"; }
+
+# O Debian pronto vem sem o programa que muda o teclado do console.
+if [ -n "$JANELAS" ] || ! command -v setupcon > /dev/null; then
+  if [ -n "$JANELAS" ]; then
+    avisar 'Instalando a area de trabalho. Leva uns 10 minutos.\nNao desligue: a tela muda sozinha quando acabar.\n\n'
+  else
+    avisar 'Preparando o teclado. Espere um minuto antes de entrar.\n\n'
+  fi
+  if ! { dpkg --configure -a && pacotes update && pacotes install console-setup $JANELAS; }; then
+    avisar 'Nao consegui terminar de preparar a maquina. Confira a internet.\nTento de novo quando ela for reiniciada.\n\n'
+    exit 1
+  fi
+fi
+
+cat > /etc/default/keyboard <<FIM
+@TECLADO@
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+FIM
+setupcon --force
+# A area de trabalho le o teclado daqui, e ele ja tinha sido lido ao ligar.
+udevadm trigger --subsystem-match=input --action=change
+udevadm settle
+
+touch /var/lib/bunker-preparada
+if [ -n "$JANELAS" ]; then
   rm -f "$AVISO"
-  touch /var/lib/bunker-janelas-prontas
   systemctl set-default graphical.target
   systemctl --no-block start graphical.target
-else
-  printf 'Nao consegui instalar a area de trabalho. Confira a internet.\nTento de novo quando a maquina for reiniciada.\n\n' > "$AVISO"
-  systemctl --no-block restart getty@tty1
-  exit 1
+elif [ -e "$AVISO" ]; then
+  avisar ''
+  rm -f "$AVISO"
 fi
 "#;
 
-// Sem acento: este texto aparece antes de a letra do console estar pronta.
-const AVISO: &str = "Instalando a area de trabalho. Leva uns 10 minutos.\n\
-    Nao desligue: a tela muda sozinha quando acabar.\n\n";
+/// O Debian esconde os usuários na entrada; com uma conta só, mostrá-la poupa
+/// digitar.
+const ENTRADA: &str = "[Seat:*]\ngreeter-hide-users=false\n";
 
 /// O `user-data` do cloud-init.
 pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
@@ -82,35 +115,26 @@ pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
         &sha_crypt::Sha512Params::new(200_000).expect("dentro do que o formato aceita"),
     )
     .expect("o sorteio do sistema não falha");
-    let teclado = match p.teclado {
-        Teclado::Abnt2 => json!({ "layout": "br", "model": "abnt2" }),
-        Teclado::Americano => json!({ "layout": "us", "model": "pc105" }),
+    let (layout, modelo) = match p.teclado {
+        Teclado::Abnt2 => ("br", "abnt2"),
+        Teclado::Americano => ("us", "pc105"),
     };
-    // Depois da primeira vez o cloud-init não tem mais o que fazer. Desligado,
-    // ele não cria outra conta se o disco do preparo sumir.
-    let mut comandos = vec![json!(["touch", "/etc/cloud/cloud-init.disabled"])];
-    let mut arquivos = Vec::new();
-    if p.janelas {
-        let instalador = INSTALADOR.replace("PACOTES", &janelas.join(" "));
-        arquivos = vec![
-            json!({ "path": "/usr/local/sbin/bunker-janelas", "permissions": "0755", "content": instalador }),
-            json!({ "path": "/etc/systemd/system/bunker-janelas.service", "content": SERVICO }),
-            json!({ "path": "/etc/issue.d/bunker.issue", "content": AVISO }),
-        ];
-        comandos.push(json!([
-            "systemctl",
-            "enable",
-            "--now",
-            "--no-block",
-            "bunker-janelas.service"
-        ]));
-    }
+    let janelas = if p.janelas {
+        janelas.join(" ")
+    } else {
+        String::new()
+    };
+    let preparar = PREPARAR.replace("@JANELAS@", &janelas).replace(
+        "@TECLADO@",
+        &format!("XKBLAYOUT=\"{layout}\"\nXKBMODEL=\"{modelo}\""),
+    );
     let tudo = json!({
         "hostname": maquina,
         "manage_etc_hosts": "localhost",
         "locale": "pt_BR.UTF-8",
         "timezone": "America/Sao_Paulo",
-        "keyboard": teclado,
+        // No Debian, o idioma só é gerado se já estiver nesta lista.
+        "bootcmd": ["grep -qs '^pt_BR.UTF-8' /etc/locale.gen || echo 'pt_BR.UTF-8 UTF-8' >> /etc/locale.gen"],
         "users": [{
             "name": p.usuario,
             "gecos": p.usuario,
@@ -120,8 +144,17 @@ pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
             "passwd": embaralhada,
         }],
         "ssh_pwauth": false,
-        "write_files": arquivos,
-        "runcmd": comandos,
+        "write_files": [
+            { "path": "/usr/local/sbin/bunker-preparar", "permissions": "0755", "content": preparar },
+            { "path": "/etc/systemd/system/bunker-preparar.service", "content": SERVICO },
+            { "path": "/etc/lightdm/lightdm.conf.d/50-bunker.conf", "content": ENTRADA },
+        ],
+        // Depois da primeira vez o cloud-init não tem mais o que fazer.
+        // Desligado, ele não cria outra conta se o disco do preparo sumir.
+        "runcmd": [
+            ["touch", "/etc/cloud/cloud-init.disabled"],
+            ["systemctl", "enable", "--now", "--no-block", "bunker-preparar.service"],
+        ],
     });
     format!("#cloud-config\n{tudo:#}\n")
 }
@@ -177,12 +210,18 @@ mod testes {
         let guardada = lido["users"][0]["passwd"].as_str().unwrap();
         assert!(sha_crypt::sha512_check("segredo de teste", guardada).is_ok());
         assert!(sha_crypt::sha512_check("outra senha", guardada).is_err());
-        assert_eq!(lido["keyboard"]["layout"], "br");
         assert_eq!(lido["hostname"], "casa");
-        assert!(!texto.contains("bunker-janelas"));
+        let roteiro = |texto: &str| -> String {
+            let v: serde_json::Value =
+                serde_json::from_str(texto.strip_prefix("#cloud-config\n").unwrap()).unwrap();
+            v["write_files"][0]["content"].as_str().unwrap().into()
+        };
+        assert!(roteiro(&texto).contains("\nXKBLAYOUT=\"br\"\nXKBMODEL=\"abnt2\"\n"));
+        assert!(roteiro(&texto).contains("\nJANELAS=\"\"\n"));
 
         p.janelas = true;
         let texto = descrever("casa", &p, &["xfce4".into(), "lightdm".into()]);
-        assert!(texto.contains("install xfce4 lightdm\\n"), "{texto}");
+        assert!(roteiro(&texto).contains("\nJANELAS=\"xfce4 lightdm\"\n"));
+        assert!(!roteiro(&texto).contains('@'));
     }
 }
