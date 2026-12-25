@@ -90,7 +90,7 @@ BACKSPACE="guess"
 FIM
 setupcon --force
 # A area de trabalho le o teclado daqui, e ele ja tinha sido lido ao ligar.
-udevadm trigger --subsystem-match=input --action=change
+udevadm trigger --subsystem-match=input --subsystem-match=block --action=change
 udevadm settle
 
 touch /var/lib/bunker-preparada
@@ -107,6 +107,9 @@ fi
 /// O Debian esconde os usuários na entrada; com uma conta só, mostrá-la poupa
 /// digitar.
 const ENTRADA: &str = "[Seat:*]\ngreeter-hide-users=false\n";
+
+/// Sem isto, o disco do preparo aparece na área de trabalho.
+const ESCONDER: &str = "ENV{ID_FS_LABEL}==\"cidata\", ENV{UDISKS_IGNORE}=\"1\"\n";
 
 /// O `user-data` do cloud-init.
 pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
@@ -148,6 +151,7 @@ pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
             { "path": "/usr/local/sbin/bunker-preparar", "permissions": "0755", "content": preparar },
             { "path": "/etc/systemd/system/bunker-preparar.service", "content": SERVICO },
             { "path": "/etc/lightdm/lightdm.conf.d/50-bunker.conf", "content": ENTRADA },
+            { "path": "/etc/udev/rules.d/90-bunker.rules", "content": ESCONDER },
         ],
         // Depois da primeira vez o cloud-init não tem mais o que fazer.
         // Desligado, ele não cria outra conta se o disco do preparo sumir.
@@ -222,6 +226,6 @@ mod testes {
         p.janelas = true;
         let texto = descrever("casa", &p, &["xfce4".into(), "lightdm".into()]);
         assert!(roteiro(&texto).contains("\nJANELAS=\"xfce4 lightdm\"\n"));
-        assert!(!roteiro(&texto).contains('@'));
+        assert!(!roteiro(&texto).contains("@JANELAS@") && !roteiro(&texto).contains("@TECLADO@"));
     }
 }

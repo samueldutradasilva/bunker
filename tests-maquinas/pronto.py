@@ -74,9 +74,8 @@ def olhar_o_disco(nome):
         time.sleep(2)
         rodar("mount", "-o", "ro,noload", "/dev/nbd0p1", str(pasta))
         ler = lambda c: (pasta / c).read_text()
-        for c in ("etc/default/keyboard", "etc/default/locale", "etc/locale.conf", "etc/vconsole.conf", "etc/locale.gen", "var/log/cloud-init-output.log"):
-            print(f"--- {c}", *[l for l in (ler(c).splitlines() if (pasta / c).exists() else ["(não há)"]) if not l.startswith("#")][-40:], sep="\n")
-        print(subprocess.run(f"grep -E 'WARN|ERROR|Traceback|keyboard|locale' {pasta}/var/log/cloud-init.log | tail -30; ls {pasta}/var/lib/dpkg/info | grep -E '^(console-setup|keyboard-conf|locales|kbd)[^/]*list'", shell=True, capture_output=True, text=True).stdout, flush=True)
+        avisos = [l for l in ler("var/log/cloud-init.log").splitlines() if "WARNING" in l or "ERROR" in l]
+        print(*avisos[-10:], sep="\n", flush=True)
         conferir("nome da máquina", ler("etc/hostname").strip(), nome)
         locale = pasta / "etc/locale.conf"
         texto = locale.read_text() if locale.exists() else ler("etc/default/locale")
