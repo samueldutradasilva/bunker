@@ -10,6 +10,7 @@ mod maquinas;
 pub mod operacoes;
 pub mod painel;
 mod sistemas;
+mod tela;
 
 use crate::Estado;
 use acesso::{Acesso, Recusa};
@@ -33,9 +34,12 @@ pub const COOKIE: &str = "__Host-bunker";
 /// Quantas linhas do fim do log a página mostra.
 const LINHAS_DE_LOG: usize = 200;
 
+/// A página da tela de uma máquina.
+const TELA: &str = "/tela.html";
+
 /// Cada arquivo que a interface serve, e com que tipo. Nada além destes sai
 /// do disco, então não há caminho para manipular.
-const ARQUIVOS: [(&str, &str, &str); 5] = [
+const ARQUIVOS: [(&str, &str, &str); 8] = [
     ("/", "index.html", "text/html; charset=utf-8"),
     ("/estilo.css", "estilo.css", "text/css; charset=utf-8"),
     ("/inicio.js", "inicio.js", "text/javascript; charset=utf-8"),
@@ -49,6 +53,9 @@ const ARQUIVOS: [(&str, &str, &str); 5] = [
         "interface_bg.wasm",
         "application/wasm",
     ),
+    (TELA, "tela.html", "text/html; charset=utf-8"),
+    ("/tela.js", "tela.js", "text/javascript; charset=utf-8"),
+    ("/novnc.js", "novnc.js", "text/javascript; charset=utf-8"),
 ];
 
 /// Os arquivos da interface, lidos uma vez ao ligar.
@@ -56,6 +63,11 @@ const ARQUIVOS: [(&str, &str, &str); 5] = [
 pub struct Arquivos(Arc<Vec<(&'static str, &'static str, axum::body::Bytes)>>);
 
 impl Arquivos {
+    /// Os nomes que `carregar` procura na pasta.
+    pub fn nomes() -> [&'static str; ARQUIVOS.len()] {
+        ARQUIVOS.map(|(_, nome, _)| nome)
+    }
+
     pub fn carregar(pasta: &Path) -> std::io::Result<Self> {
         let mut lidos = Vec::new();
         for (rota, nome, tipo) in ARQUIVOS {
@@ -80,6 +92,7 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         paineis: Arc::new(Paineis::new(dados)),
         dados: Arc::new(dados.to_path_buf()),
     };
+    let virtuais = estado.virtuais.clone();
     let com_login = Router::new()
         .route("/versao", get(crate::versao))
         .route("/apps", get(crate::instalados))
@@ -93,6 +106,7 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         .merge(sistemas::rotas(estado.clone()))
         .merge(maquinas::rotas(estado.clone()))
         .merge(operacoes::rotas(Operacoes::new(estado)))
+        .merge(tela::rotas(virtuais, web.acesso.clone()))
         .merge(
             Router::new()
                 .route("/sair", post(sair))
@@ -147,16 +161,23 @@ fn mesma_origem(cabecalhos: &HeaderMap) -> bool {
         .is_some_and(|o| o.eq_ignore_ascii_case(destino))
 }
 
+/// Sem script embutido nem de fora. `wasm-unsafe-eval` só libera WebAssembly.
+const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; \
+     img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+
 async fn cabecalhos(pedido: Request, proximo: Next) -> Response {
+    let e_tela = pedido.uri().path() == TELA;
     let mut resposta = proximo.run(pedido).await;
+    if e_tela {
+        // O noVNC desenha pedaços da tela e o cursor com imagens `data:`.
+        let com_imagens = CSP.replace("img-src 'self'", "img-src 'self' data:");
+        let valor = HeaderValue::from_str(&com_imagens).expect("texto fixo");
+        resposta
+            .headers_mut()
+            .insert(header::CONTENT_SECURITY_POLICY, valor);
+    }
     let h = resposta.headers_mut();
     for (nome, valor) in [
-        // Sem script embutido nem de fora. `wasm-unsafe-eval` só libera WebAssembly.
-        (
-            header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; \
-             img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
-        ),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::X_FRAME_OPTIONS, "DENY"),
         (header::REFERRER_POLICY, "no-referrer"),
@@ -164,6 +185,8 @@ async fn cabecalhos(pedido: Request, proximo: Next) -> Response {
     ] {
         h.insert(nome, HeaderValue::from_static(valor));
     }
+    h.entry(header::CONTENT_SECURITY_POLICY)
+        .or_insert(HeaderValue::from_static(CSP));
     resposta
 }
 

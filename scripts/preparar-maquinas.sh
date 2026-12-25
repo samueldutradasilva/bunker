@@ -67,7 +67,8 @@ USUARIO=bunker
 DADOS=/var/lib/bunker
 if id "$USUARIO" >/dev/null 2>&1; then
   echo "== Permissões do serviço $USUARIO"
-  usermod -aG libvirt "$USUARIO"
+  # libvirt: mandar nas máquinas. kvm: abrir o socket da tela delas.
+  usermod -aG libvirt,kvm "$USUARIO"
   install -D -m 0644 "$FONTE/bunkerd-maquinas.conf" /etc/systemd/system/bunkerd.service.d/maquinas.conf
   # O QEMU roda como outro usuário e precisa chegar aos discos. Ele atravessa a
   # pasta, sem poder listá-la nem ler o que é dos apps (decisão 0023).

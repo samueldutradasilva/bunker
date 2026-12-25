@@ -65,6 +65,8 @@ jobs:
         run: |
           cargo fmt --check
           cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+      - name: O noVNC do repositório é o oficial
+        run: scripts/montar-novnc.sh --conferir
       - name: Compila e confere o tamanho
         run: scripts/compilar-interface.sh
       - name: No navegador, com Docker de mentira
@@ -104,7 +106,7 @@ jobs:
           sudo install -m 0644 deploy/bunkerd.service /etc/systemd/system/
           # A página não importa aqui, só a porta dela.
           sudo mkdir -p /usr/local/share/bunker/interface
-          for a in index.html estilo.css inicio.js interface.js interface_bg.wasm; do sudo touch /usr/local/share/bunker/interface/$a; done
+          for a in index.html estilo.css inicio.js interface.js interface_bg.wasm tela.html tela.js novnc.js; do sudo touch /usr/local/share/bunker/interface/$a; done
           sudo systemctl daemon-reload
           sudo systemctl start bunkerd
           sleep 3

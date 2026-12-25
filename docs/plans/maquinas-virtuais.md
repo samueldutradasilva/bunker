@@ -19,4 +19,6 @@ M2 foi implementada em 2026-12-25 (decisão 0022).
 
 M3 foi implementada em 2026-12-25 (decisão 0023).
 
+M4 foi implementada em 2026-12-25 (decisão 0024). Falta instalar um Linux inteiro à mão, na VM do dono.
+
 M4 é o primeiro ponto em que dá para instalar um Linux inteiro. A conferência à mão é na VM de testes do dono, que oferece KVM (visto em 2026-12-24). A do Windows, na M5, espera mais memória e disco.

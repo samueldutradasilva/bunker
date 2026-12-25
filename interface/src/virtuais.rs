@@ -287,7 +287,17 @@ fn Dados(m: MaquinaVirtual, p: Pedidos, removendo: RwSignal<bool>) -> impl IntoV
         Ligada => (
             "Ligada",
             "rodando",
-            view! { {botao("desligar", "Desligar", true)} {botao("reiniciar", "Reiniciar", true)} {forcar()} }
+            view! {
+                <a
+                    class="botao"
+                    href=format!("/tela.html#{}", m.nome)
+                    target="_blank"
+                    rel="noopener"
+                    aria-label=format!("Abrir a tela de {}", m.nome)
+                >
+                    "Abrir tela"
+                </a>
+                {botao("desligar", "Desligar", true)} {botao("reiniciar", "Reiniciar", true)} {forcar()} }
                 .into_any(),
         ),
         Desligando => ("Desligando", "", forcar().into_any()),

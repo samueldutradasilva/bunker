@@ -375,6 +375,22 @@ impl Virtuais {
         Ok(())
     }
 
+    /// Onde o QEMU atende a tela desta máquina. O caminho vem do libvirt.
+    pub async fn soquete_da_tela(&self, nome: &str) -> Result<PathBuf, ErroMaquina> {
+        let nome = Nome::novo(nome)?;
+        let (esta, _) = self.achar(&nome).await?;
+        if esta.estado == EstadoDaMaquina::Desligada {
+            return Err(ErroMaquina::NaoPode("a máquina está desligada".into()));
+        }
+        let xml = self
+            .maquinas
+            .virsh(&["dumpxml", &nome.no_libvirt()])
+            .await?;
+        entre(&xml, "<graphics type='vnc' socket='", "'")
+            .map(PathBuf::from)
+            .ok_or_else(|| ErroMaquina::NaoPode("essa máquina não tem tela".into()))
+    }
+
     /// Tira a máquina do libvirt. O disco fica, com o XML ao lado, para ela
     /// poder voltar; só some com o nome escrito em `apagar_disco_de`.
     pub async fn remover(

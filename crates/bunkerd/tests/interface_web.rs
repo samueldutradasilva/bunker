@@ -12,13 +12,6 @@ use std::time::Duration;
 use tower::ServiceExt;
 
 const SENHA: &str = "senha sintética de teste";
-const NOMES: [&str; 5] = [
-    "index.html",
-    "estilo.css",
-    "inicio.js",
-    "interface.js",
-    "interface_bg.wasm",
-];
 
 struct Web {
     bancada: comum::Bancada,
@@ -38,7 +31,7 @@ fn web() -> Web {
 
 fn web_com(bancada: comum::Bancada) -> Web {
     let pasta = tempfile::tempdir().unwrap();
-    for nome in NOMES {
+    for nome in Arquivos::nomes() {
         std::fs::write(pasta.path().join(nome), nome).unwrap();
     }
     definir_senha(&arquivo_de_acesso(bancada.dados.path()), SENHA).unwrap();
