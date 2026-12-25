@@ -36,6 +36,26 @@ def subir():
     raise SystemExit("a interface não subiu")
 
 
+SEM_SOBRA = "document.documentElement.scrollWidth <= innerWidth"
+
+
+def ir(pagina, secao):
+    pagina.get_by_role("navigation", name="Principal").get_by_role("link", name=secao).click()
+
+
+def opcoes(pagina, nome):
+    """Abre a folha de um app ou máquina e devolve o que há nela."""
+    pagina.get_by_role("button", name=f"Opções de {nome}").click()
+    folha = pagina.get_by_role("dialog", name=f"Opções de {nome}")
+    expect(folha).to_be_visible()
+    return folha
+
+
+def fechar(pagina):
+    pagina.get_by_role("button", name="Fechar", exact=True).click()
+    expect(pagina.get_by_role("dialog")).to_have_count(0)
+
+
 def main():
     SAIDA.mkdir(parents=True, exist_ok=True)
     servidor, url = subir()
@@ -56,21 +76,52 @@ def main():
             senha.fill(SENHA)
             senha.press("Enter")
 
-            expect(pagina.get_by_role("heading", name="Apps instalados")).to_be_visible()
-            expect(pagina.get_by_role("alert").filter(has_text="Com problema: home-assistant")).to_be_visible()
-            # O texto que o app escreve no log aparece como texto, nunca como HTML.
-            expect(pagina.get_by_text("<b>texto do app</b>")).to_be_visible()
-            assert pagina.locator("pre b").count() == 0
+            problema = pagina.get_by_role("alert").filter(has_text="Com problema: Home Assistant")
+            atalhos = pagina.get_by_role("list", name="Atalhos")
+            expect(pagina.get_by_role("heading", name="Seus apps e máquinas")).to_be_visible()
+            expect(problema).to_be_visible()
             assert pagina.evaluate("document.cookie") == "", "o script não enxerga a sessão"
-            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
-            pagina.screenshot(path=SAIDA / "celular.png", full_page=True)
+            assert pagina.evaluate(SEM_SOBRA), "sobra na largura"
+            pagina.evaluate("document.fonts.ready")
+            assert pagina.evaluate("document.fonts.check('16px Figtree')"), "a fonte não carregou"
+            pagina.screenshot(path=SAIDA / "celular.png")
+            pagina.emulate_media(color_scheme="dark")
+            pagina.screenshot(path=SAIDA / "celular-escuro.png")
 
             # Medidas do servidor de verdade.
             for nome in ["Processador", "Memória", "Disco"]:
                 expect(pagina.get_by_role("region", name=nome).locator(".numero")).to_contain_text("%")
 
+            # O atalho abre o app; os três pontos, as opções. Esc e o fundo fecham.
+            link = pagina.locator("[data-atalho=vaultwarden] a")
+            expect(link).to_have_attribute("href", "https://vaultwarden.exemplo.ts.net")
+            expect(link).to_contain_text("Rodando")
+            casa = opcoes(pagina, "Home Assistant")
+            # O texto que o app escreve no log aparece como texto, nunca como HTML.
+            expect(casa.get_by_text("<b>texto do app</b>")).to_be_visible()
+            assert casa.locator("pre b").count() == 0
+            pagina.screenshot(path=SAIDA / "opcoes-escuro.png")
+            pagina.emulate_media(color_scheme="light")
+            pagina.wait_for_timeout(6_000)  # a busca de cada 5 s não pode fechar a folha
+            expect(casa).to_be_visible()
+            pagina.keyboard.press("Escape")
+            expect(casa).to_have_count(0)
+            opcoes(pagina, "Vaultwarden")
+            pagina.mouse.click(195, 20)
+            expect(pagina.get_by_role("dialog")).to_have_count(0)
+
+            # Busca.
+            busca = pagina.get_by_role("searchbox", name="Buscar")
+            busca.fill("Home A")
+            expect(atalhos.get_by_role("listitem")).to_have_count(1)
+            busca.fill("xyz")
+            expect(pagina.get_by_text("Nada com esse nome.")).to_be_visible()
+            busca.fill("")
+            expect(atalhos.get_by_role("listitem")).to_have_count(2)
+
             # Máquinas: diz o que falta e, depois de arrumado, que está pronto.
-            maquinas = pagina.get_by_role("region", name="Máquinas virtuais")
+            ir(pagina, "Máquinas")
+            maquinas = pagina.locator(".pagina")
             expect(maquinas).to_contain_text("A rede isolada das máquinas não está de pé")
             assert maquinas.locator("li").count() == 1
             maquinas.scroll_into_view_if_needed()
@@ -93,7 +144,7 @@ def main():
             expect(debian).to_contain_text("O download falhou.")
             expect(debian).to_contain_text("<b>exemplo</b>")
             assert debian.locator("pre b").count() == 0
-            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            assert pagina.evaluate(SEM_SOBRA), "sobra na largura"
             pagina.screenshot(path=SAIDA / "sistemas-falhou.png", full_page=True)
             debian.get_by_role("button", name="Tentar de novo Debian").click()
             debian.get_by_role("button", name="Cancelar Debian").click()
@@ -112,7 +163,7 @@ def main():
             ficha.get_by_role("button", name="Criar e ligar").click()
             expect(maquinas.get_by_role("alert").first).to_contain_text("a memória pode ir de 1 a 4 GB")
             expect(ficha.get_by_label("Disco")).to_have_value("20")
-            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            assert pagina.evaluate(SEM_SOBRA), "sobra na largura"
             pagina.screenshot(path=SAIDA / "criar-maquina.png", full_page=True)
             ficha.get_by_label("Memória").fill("3")
             ficha.get_by_role("button", name="Criar e ligar").click()
@@ -124,6 +175,13 @@ def main():
             teste.get_by_role("checkbox", name="Ligar junto com o servidor").click()
             expect(teste.get_by_role("checkbox")).to_be_checked()
             pagina.screenshot(path=SAIDA / "maquina.png", full_page=True)
+            ir(pagina, "Início")
+            expect(pagina.locator("[data-atalho=teste] a")).to_have_attribute("href", "/tela.html#teste")
+            folha = opcoes(pagina, "teste")
+            expect(folha.get_by_role("button", name="Desligar teste", exact=True)).to_be_visible()
+            pagina.screenshot(path=SAIDA / "maquina-opcoes.png")
+            fechar(pagina)
+            ir(pagina, "Máquinas")
 
             # A tela: abre em outra página, mostra a máquina e leva as teclas,
             # também as do teclado do celular.
@@ -155,7 +213,7 @@ def main():
             tela.get_by_role("button", name="Tab", exact=True).click()
             espera_cor([0, 0, 200])
             expect(texto).to_be_focused()
-            assert tela.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            assert tela.evaluate(SEM_SOBRA), "sobra na largura"
             tela.screenshot(path=SAIDA / "tela.png")
 
             # Desligou: diz por quê, e religa quando o dono pedir.
@@ -195,34 +253,36 @@ def main():
             ubuntu.get_by_role("button", name="Apagar Ubuntu Server").click()
             expect(ubuntu.get_by_role("button", name="Baixar Ubuntu Server")).to_be_visible()
 
-            # Arrumar: tirar, subir, desfazer. O aviso de problema não sai nunca.
-            blocos = lambda: pagina.locator(".bloco h2").all_inner_texts()
-            assert blocos() == ["Processador", "Memória", "Disco", "Apps instalados", "Máquinas virtuais"]
-            pagina.get_by_role("button", name="Arrumar painel").click()
-            # A busca de cada 5 s não pode fechar o que o dono abriu.
-            pagina.wait_for_timeout(6_000)
-            expect(pagina.get_by_role("region", name="Arrumar painel")).to_be_visible()
+            # O que aparece no início: tirar, subir, desfazer. O aviso de
+            # problema não sai nunca. O endereço da seção vale ao recarregar.
+            medidas = lambda: pagina.locator(".medida h2").all_inner_texts()
+            ir(pagina, "Ajustes")
+            pagina.reload()
             for nome in ["Processador", "Memória", "Disco", "Apps instalados", "Máquinas virtuais"]:
-                pagina.get_by_role("checkbox", name=nome).click()
-                expect(pagina.get_by_role("region", name=nome)).to_have_count(0)
-            expect(pagina.get_by_role("alert").filter(has_text="Com problema: home-assistant")).to_be_visible()
-            expect(pagina.get_by_text("O painel está vazio")).to_be_visible()
-            pagina.get_by_role("button", name="Voltar ao padrão").click()
-            expect(pagina.locator(".bloco")).to_have_count(5)
-            pagina.get_by_role("button", name="Subir Apps instalados").click()
-            expect(pagina.locator(".bloco h2").nth(2)).to_have_text("Apps instalados")
-            pagina.get_by_role("button", name="Largura de Disco").click()
-            expect(pagina.get_by_role("region", name="Disco")).to_have_class("bloco largo")
-            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+                caixa = pagina.get_by_role("checkbox", name=nome)
+                expect(caixa).to_be_checked()
+                caixa.click()
+                expect(caixa).not_to_be_checked()
             alturas = [li.bounding_box()["height"] for li in pagina.locator(".arrumar li").all()]
             assert max(alturas) < 70, "os botões de um bloco quebraram de linha"
-            pagina.screenshot(path=SAIDA / "arrumar.png", full_page=True)
+            pagina.screenshot(path=SAIDA / "ajustes.png")
+            ir(pagina, "Início")
+            expect(problema).to_be_visible()
+            expect(pagina.get_by_text("Nada por aqui ainda")).to_be_visible()
+            assert medidas() == []
+            pagina.go_back()
+            pagina.get_by_role("button", name="Voltar ao padrão").click()
+            pagina.get_by_role("button", name="Subir Disco").click()
+            expect(pagina.locator(".arrumar li").nth(1)).to_contain_text("Disco")
+            ir(pagina, "Início")
+            expect(pagina.locator(".medida h2")).to_have_text(["Processador", "Disco", "Memória"])
+            ir(pagina, "Ajustes")
             pagina.get_by_role("button", name="Desfazer").click()
-            expect(pagina.get_by_role("region", name="Disco")).to_have_class("bloco")
-            pagina.reload()
-            expect(pagina.locator(".bloco h2").nth(2)).to_have_text("Apps instalados")
+            expect(pagina.locator(".arrumar li").nth(1)).to_contain_text("Memória")
+            ir(pagina, "Início")
+            expect(pagina.locator(".medida h2")).to_have_text(["Processador", "Memória", "Disco"])
 
-            cofre = pagina.locator("[data-app=vaultwarden]")
+            cofre = opcoes(pagina, "Vaultwarden")
             expect(cofre).to_contain_text("Rodando")
             cofre.get_by_role("button", name="Parar").click()
             expect(cofre).to_contain_text("Parado")
@@ -243,7 +303,7 @@ def main():
             pagina.wait_for_timeout(5_000)
             assert log.inner_text() != antes, "o log parou"
             assert log.evaluate("e => e.scrollTop") == 0, "tirou o dono de onde ele lia"
-            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            assert pagina.evaluate(SEM_SOBRA), "sobra na largura"
             cofre.get_by_role("button", name="Parar").click()
             expect(cofre).to_contain_text("Parado")
             expect(log).to_be_visible()
@@ -251,55 +311,62 @@ def main():
             expect(cofre).to_contain_text("Rodando")
             cofre.get_by_role("button", name="Log de vaultwarden").click()
             expect(log).to_have_count(0)
+            fechar(pagina)
             # O que o app escreve aparece como texto também aqui.
-            casa = pagina.locator("[data-app=home-assistant]")
+            casa = opcoes(pagina, "Home Assistant")
             casa.get_by_role("button", name="Log de home-assistant").click()
             expect(casa.locator("pre.log")).to_contain_text("<b>texto do app</b>")
             assert casa.locator("pre b").count() == 0
             casa.get_by_role("button", name="Log de home-assistant").click()
 
             # Atualizar: a versão nova pede algo que o dono nunca confirmou.
-            casa = pagina.locator("[data-app=home-assistant]")
             casa.get_by_role("button", name="Atualizar home-assistant").click()
             expect(casa.get_by_text("usa a rede do servidor diretamente")).to_be_visible()
             pagina.screenshot(path=SAIDA / "permissao.png", full_page=True)
             casa.get_by_role("button", name="Cancelar").click()
             expect(casa).not_to_contain_text("usa a rede")
             expect(casa).to_contain_text("Versão 2026.1.0")
+            fechar(pagina)
 
             # Instalar: a primeira tentativa falha e diz por quê; a segunda vai,
             # mesmo com a página fechada no meio.
-            pagina.get_by_role("button", name="Instalar um app").click()
+            ir(pagina, "Instalar")
             oferta = pagina.locator("[data-oferta]")
             expect(oferta).to_have_count(1)
             assert oferta.get_attribute("data-oferta") == "escuta"
             app = pagina.locator("[data-app=escuta]")
             for tentativa in range(2):
+                ir(pagina, "Instalar")
                 oferta.get_by_role("button", name="Instalar Escuta").click()
                 if tentativa == 0:
-                    pagina.screenshot(path=SAIDA / "instalar.png", full_page=True)
-                    assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+                    pagina.screenshot(path=SAIDA / "instalar.png")
+                    assert pagina.evaluate(SEM_SOBRA), "sobra na largura"
                 oferta.get_by_role("button", name="Instalar", exact=True).click()
+                # Quem mandou instalar vai para onde o andamento aparece.
                 expect(app).to_contain_text("Instalando…")
                 if tentativa == 0:
                     expect(app).to_contain_text("A instalação falhou.")
-                    pagina.screenshot(path=SAIDA / "falhou.png", full_page=True)
+                    pagina.screenshot(path=SAIDA / "falhou.png")
                     app.get_by_role("button", name="Dispensar aviso").click()
                     expect(app).to_have_count(0)
             pagina.goto("about:blank")
             time.sleep(1)
             pagina.goto(url)
-            expect(app).to_contain_text("Rodando")
-            pagina.get_by_role("button", name="Instalar um app").click()
+            expect(pagina.locator("[data-atalho=escuta]")).to_contain_text("Rodando")
+            ir(pagina, "Instalar")
             expect(pagina.get_by_text("Todos os apps do catálogo já estão aqui.")).to_be_visible()
+            ir(pagina, "Início")
 
+            casa = opcoes(pagina, "Home Assistant")
             casa.get_by_role("button", name="Atualizar home-assistant").click()
             casa.get_by_role("button", name="Permitir e atualizar").click()
             expect(casa).to_contain_text("Atualizando…")
             expect(casa).not_to_contain_text("2026.1.0")
             expect(casa.get_by_role("button", name="Atualizar home-assistant")).to_have_count(0)
+            fechar(pagina)
 
             # Remover: os dados ficam, a menos que o dono escreva o nome.
+            app = opcoes(pagina, "Escuta")
             app.get_by_role("button", name="Remover escuta").click()
             caixa = app.get_by_role("form", name="Remover escuta?")
             caixa.get_by_role("checkbox", name="Apagar também os dados").check()
@@ -312,7 +379,7 @@ def main():
             expect(app).to_contain_text("Rodando")
             nome.fill("escuta")
             expect(apagar).to_be_enabled()
-            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            assert pagina.evaluate(SEM_SOBRA), "sobra na largura"
             pagina.screenshot(path=SAIDA / "remover.png", full_page=True)
             caixa.get_by_role("checkbox").uncheck()
             # Com o Docker de mentira é rápido: anota se o aviso passou pela tela.
@@ -324,17 +391,21 @@ def main():
             caixa.get_by_role("button", name="Remover", exact=True).click()
             expect(app).to_have_count(0)
             assert pagina.evaluate("window.viuRemovendo") is True, "não avisou que estava removendo"
-            # O catálogo, aberto antes, volta a oferecer o app.
+            expect(pagina.locator("[data-atalho=escuta]")).to_have_count(0)
+            expect(pagina.locator("[data-atalho=vaultwarden]")).to_contain_text("Rodando")
+            ir(pagina, "Instalar")
             expect(pagina.locator("[data-oferta=escuta]")).to_be_visible()
-            expect(cofre).to_contain_text("Rodando")
 
             # Recarregar mantém a sessão; sair vale também para a outra aba.
             outra = pagina.context.new_page()
             outra.set_viewport_size({"width": 1200, "height": 800})
             outra.goto(url)
-            expect(outra.get_by_role("heading", name="Apps instalados")).to_be_visible()
+            expect(outra.get_by_role("heading", name="Seus apps e máquinas")).to_be_visible()
             expect(outra.locator(".numero").first).to_contain_text("%")
             outra.screenshot(path=SAIDA / "computador.png")
+            outra.emulate_media(color_scheme="dark")
+            outra.screenshot(path=SAIDA / "computador-escuro.png")
+            ir(outra, "Ajustes")
             outra.get_by_role("button", name="Sair").click()
             expect(outra.get_by_label("Senha")).to_be_visible()
             expect(pagina.get_by_label("Senha")).to_be_visible()

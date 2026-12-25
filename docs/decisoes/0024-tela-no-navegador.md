@@ -1,6 +1,6 @@
 # 0024: A tela da máquina é o noVNC, e o Bunker só passa os bytes
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 23, 2026-12-25)
 - Data: 2026-12-25
 - Decidido por: agente
 - Relaciona: [0013](0013-acesso-a-interface.md), [0014](0014-interface-sem-trunk.md), [0020](0020-como-guardar-as-maquinas.md)

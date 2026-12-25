@@ -342,6 +342,7 @@ mod testes {
     fn listagem_mostra_estado_motivo_e_endereco() {
         let apps = vec![
             bunker_core::api::AppInstalado {
+                nome: String::new(),
                 id: "escuta".into(),
                 versao: "0.1.0".into(),
                 endereco: Some("https://escuta.x.ts.net".into()),
@@ -352,6 +353,7 @@ mod testes {
                 permissoes_novas: vec![],
             },
             bunker_core::api::AppInstalado {
+                nome: String::new(),
                 id: "vaultwarden".into(),
                 versao: "1.37.5".into(),
                 endereco: None,

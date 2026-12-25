@@ -3,6 +3,7 @@
 use crate::Tela;
 use crate::api::{self, Falha};
 use crate::blocos::tamanho;
+use crate::icones::IconeDaMaquina;
 use bunker_core::api::{
     EstadoDaMaquina::*, LimitesDasMaquinas, ListaDeMaquinas, MaquinaVirtual, NovaMaquina,
     SistemaDisponivel, SituacaoDoSistema, Sobra,
@@ -12,15 +13,24 @@ use leptos::task::spawn_local;
 
 /// Pede uma mudança e busca a lista de novo. Uma por vez.
 #[derive(Clone, Copy)]
-struct Pedidos {
-    lista: RwSignal<Option<ListaDeMaquinas>>,
-    erro: RwSignal<Option<String>>,
+pub struct Pedidos {
+    pub lista: RwSignal<Option<ListaDeMaquinas>>,
+    pub erro: RwSignal<Option<String>>,
     ocupado: RwSignal<bool>,
     tela: RwSignal<Tela>,
 }
 
 impl Pedidos {
-    async fn buscar(self) {
+    pub fn new(tela: RwSignal<Tela>) -> Self {
+        Self {
+            lista: RwSignal::new(None),
+            erro: RwSignal::new(None),
+            ocupado: RwSignal::new(false),
+            tela,
+        }
+    }
+
+    pub async fn buscar(self) {
         match api::virtuais().await {
             Ok(l) => {
                 let mudou = self
@@ -64,23 +74,16 @@ impl Pedidos {
     }
 }
 
+/// A máquina com esse nome, na última lista que chegou.
+pub fn achar(p: Pedidos, nome: &str) -> Option<MaquinaVirtual> {
+    p.lista.with(|l| {
+        let mut maquinas = l.iter().flat_map(|l| &l.maquinas);
+        maquinas.find(|m| m.nome == nome).cloned()
+    })
+}
+
 #[component]
-pub fn Virtuais(tela: RwSignal<Tela>, sistemas: RwSignal<Vec<SistemaDisponivel>>) -> impl IntoView {
-    let p = Pedidos {
-        lista: RwSignal::new(None),
-        erro: RwSignal::new(None),
-        ocupado: RwSignal::new(false),
-        tela,
-    };
-    spawn_local(async move {
-        // Acaba quando o bloco sai da tela.
-        while p.lista.try_with_untracked(|_| ()).is_some() {
-            if !document().hidden() {
-                p.buscar().await;
-            }
-            gloo_timers::future::TimeoutFuture::new(3_000).await;
-        }
-    });
+pub fn Virtuais(p: Pedidos, sistemas: RwSignal<Vec<SistemaDisponivel>>) -> impl IntoView {
     let nomes = move || {
         p.lista.with(|l| {
             let maquinas = l.iter().flat_map(|l| &l.maquinas);
@@ -234,15 +237,10 @@ fn Criar(p: Pedidos, prontos: Vec<(String, String)>, aberto: RwSignal<bool>) -> 
 }
 
 #[component]
-fn Maquina(nome: String, p: Pedidos) -> impl IntoView {
+pub fn Maquina(nome: String, p: Pedidos) -> impl IntoView {
     let maquina = Memo::new({
         let nome = nome.clone();
-        move |_| {
-            p.lista.with(|l| {
-                let maquinas = l.iter().flat_map(|l| &l.maquinas);
-                maquinas.clone().find(|m| m.nome == nome).cloned()
-            })
-        }
+        move |_| achar(p, &nome)
     });
     let removendo = RwSignal::new(false);
     let guardado = StoredValue::new(nome.clone());
@@ -335,6 +333,7 @@ fn Dados(m: MaquinaVirtual, p: Pedidos, removendo: RwSignal<bool>) -> impl IntoV
     };
     view! {
         <div class="topo">
+            <IconeDaMaquina />
             <strong>{m.nome.clone()}</strong>
             <span class=format!("estado {classe}")>{estado}</span>
         </div>

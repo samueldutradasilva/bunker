@@ -40,6 +40,10 @@ impl Log {
         self.app.with(|a| a.as_deref() == Some(id))
     }
 
+    pub fn aberto_agora(self, id: &str) -> bool {
+        self.app.with_untracked(|a| a.as_deref() == Some(id))
+    }
+
     pub fn alternar(self, id: &str) {
         let abrir = self.app.with_untracked(|a| a.as_deref() != Some(id));
         self.texto.set(None);

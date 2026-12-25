@@ -2,6 +2,7 @@
 
 use crate::api::{self, Falha};
 use crate::blocos::tamanho;
+use crate::icones::IconeDoApp;
 use bunker_core::api::{AppDoCatalogo, AppInstalado, Operacao, TipoDeOperacao};
 use bunker_core::manifesto::Permissao;
 use leptos::prelude::*;
@@ -64,6 +65,10 @@ pub fn Confirmar(
     let sim = move |_| {
         aberto.set(false);
         comecar(id.clone(), acao, permissoes.clone(), mudou, aviso);
+        if acao == "instalar" {
+            // É no início que o andamento aparece.
+            let _ = location().set_hash("inicio");
+        }
     };
     view! {
         <div class="confirmar" role="group" aria-label=pergunta.clone()>
@@ -208,20 +213,16 @@ pub fn Catalogo(
     mudou: Callback<()>,
     aviso: RwSignal<Option<String>>,
 ) -> impl IntoView {
-    let aberto = RwSignal::new(false);
     let catalogo = RwSignal::new(None::<Vec<AppDoCatalogo>>);
-    let abrir = move |_| {
-        aberto.update(|a| *a = !*a);
-        if aberto.get_untracked() {
-            spawn_local(async move {
-                match api::catalogo().await {
-                    Ok(c) => catalogo.set(Some(c)),
-                    Err(Falha::Mensagem(m)) => aviso.set(Some(m)),
-                    Err(Falha::SemSessao) => mudou.run(()),
-                }
-            });
+    spawn_local(async move {
+        match api::catalogo().await {
+            Ok(c) => {
+                catalogo.try_set(Some(c));
+            }
+            Err(Falha::Mensagem(m)) => aviso.set(Some(m)),
+            Err(Falha::SemSessao) => mudou.run(()),
         }
-    };
+    });
     let faltam = Memo::new(move |_| {
         let mut lista = catalogo.get()?;
         lista.retain(|c| {
@@ -231,25 +232,14 @@ pub fn Catalogo(
         Some(lista)
     });
     view! {
-        <div class="botoes catalogo">
-            <button class="leve" aria-expanded=move || aberto.get().to_string() on:click=abrir>
-                "Instalar um app"
-            </button>
-        </div>
-        <Show when=move || aberto.get()>
-            <Show when=move || faltam.with(|f| f.as_ref().is_some_and(Vec::is_empty))>
-                <p class="suave">"Todos os apps do catálogo já estão aqui."</p>
-            </Show>
-            <ul aria-label="Catálogo">
-                <For
-                    each=move || faltam.get().unwrap_or_default()
-                    key=|c| c.id.clone()
-                    let:c
-                >
-                    <Oferta c mudou aviso />
-                </For>
-            </ul>
+        <Show when=move || faltam.with(|f| f.as_ref().is_some_and(Vec::is_empty))>
+            <p class="suave">"Todos os apps do catálogo já estão aqui."</p>
         </Show>
+        <ul aria-label="Catálogo">
+            <For each=move || faltam.get().unwrap_or_default() key=|c| c.id.clone() let:c>
+                <Oferta c mudou aviso />
+            </For>
+        </ul>
     }
 }
 
@@ -260,6 +250,7 @@ fn Oferta(c: AppDoCatalogo, mudou: Callback<()>, aviso: RwSignal<Option<String>>
     let (id, permissoes) = (c.id.clone(), c.permissoes);
     view! {
         <li class="cartao" data-oferta=c.id>
+            <IconeDoApp id=id.clone() />
             <strong>{c.nome}</strong>
             <p>{c.descricao}</p>
             <p class="suave">"Versão " {c.versao}</p>

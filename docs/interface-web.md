@@ -19,11 +19,15 @@ Esqueceu a senha? Repita o passo 1. Isso também encerra as sessões abertas.
 
 ## O que dá para fazer hoje
 
-Ver os apps instalados, iniciar, parar e reiniciar. Ver o uso de processador, memória e disco (o disco em que ficam os dados dos apps).
+A barra de baixo leva às quatro partes: Início, Instalar, Máquinas e Ajustes.
 
-"Arrumar painel" escolhe os blocos, a ordem e a largura, e vale para todos os seus aparelhos. "Desfazer" volta a última mudança. O aviso de app com problema aparece sempre.
+**Início** mostra o uso de processador, memória e disco (o disco em que ficam os dados dos apps), e um atalho para cada app e máquina. Tocar no atalho abre o app, ou a tela da máquina ligada. Os três pontos abrem as opções: iniciar, parar, reiniciar, log, atualizar e remover. A busca filtra os atalhos.
 
-"Instalar um app" abre o catálogo. "Atualizar para…" aparece no app quando há versão nova. Os dois pedem confirmação, mostram a permissão especial que o app pede e avisam quando há menos de 5 GB livres. A operação roda no servidor: dá para fechar a página. Se falhar, o motivo fica na tela até você dispensar ou tentar de novo.
+**Ajustes** escolhe o que aparece no início e em que ordem, e vale para todos os seus aparelhos. "Desfazer" volta a última mudança. O aviso de app com problema aparece sempre. É também onde se sai.
+
+As cores seguem o modo claro ou escuro do aparelho.
+
+**Instalar** mostra o catálogo. "Atualizar para…" aparece nas opções do app quando há versão nova. Os dois pedem confirmação, mostram a permissão especial que o app pede e avisam quando há menos de 5 GB livres. A operação roda no servidor: dá para fechar a página. Se falhar, o motivo fica na tela até você dispensar ou tentar de novo.
 
 Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede do servidor, porque o Bunker só passou a guardar essa resposta agora.
 
@@ -31,7 +35,7 @@ Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede d
 
 "Remover" para o app e mantém os dados: ao instalar de novo, ele volta com eles. Para apagar os dados junto, marque a opção e escreva o nome do app. Não tem volta.
 
-"Máquinas virtuais" diz se o servidor pode ter máquinas e, se não, o que falta. No terminal, `bunker maquinas` mostra o mesmo.
+**Máquinas** diz se o servidor pode ter máquinas e, se não, o que falta. No terminal, `bunker maquinas` mostra o mesmo.
 
 Com o servidor pronto, o bloco lista os sistemas: Ubuntu Server e Debian. "Baixar" traz o arquivo do site oficial e confere se é igual ao publicado. Dá para fechar a página. "Cancelar" e "Apagar" liberam o espaço.
 

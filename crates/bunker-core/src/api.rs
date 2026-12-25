@@ -43,6 +43,9 @@ impl From<&Manifesto> for AppDoCatalogo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppInstalado {
     pub id: String,
+    /// O nome para mostrar. Sai do catálogo; sem ele, é o `id`.
+    #[serde(default)]
+    pub nome: String,
     pub versao: String,
     /// Endereço HTTPS pelo Tailscale, quando publicado.
     #[serde(default, skip_serializing_if = "Option::is_none")]

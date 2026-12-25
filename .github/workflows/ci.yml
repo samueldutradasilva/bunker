@@ -106,7 +106,7 @@ jobs:
           sudo install -m 0644 deploy/bunkerd.service /etc/systemd/system/
           # A página não importa aqui, só a porta dela.
           sudo mkdir -p /usr/local/share/bunker/interface
-          for a in index.html estilo.css inicio.js interface.js interface_bg.wasm tela.html tela.js novnc.js; do sudo touch /usr/local/share/bunker/interface/$a; done
+          for a in index.html estilo.css inicio.js interface.js interface_bg.wasm tela.html tela.js novnc.js figtree.woff2; do sudo touch /usr/local/share/bunker/interface/$a; done
           sudo systemctl daemon-reload
           sudo systemctl start bunkerd
           sleep 3

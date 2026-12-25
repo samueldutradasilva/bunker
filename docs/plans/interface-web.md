@@ -24,6 +24,9 @@ Inspiração, sem copiar código, ícones ou imagens (o Umbrel é PolyForm Nonco
 - **CasaOS:** fundo que o dono escolhe, medidas do servidor à esquerda, grade de ícones dos apps no centro.
 - **umbrelOS:** barra de atalhos embaixo, busca no centro, ícones arredondados, simplicidade para uso em casa.
 
-O que já ajuda: o painel é uma lista de blocos (decisão 0012). O que falta decidir na spec: ícone de cada app no catálogo, onde guardar a imagem de fundo e como fica no celular.
+Decidido em 2026-12-25 ([0025](../decisoes/0025-visual-novo.md)): a opção C, mistura das duas.
 
-Sugestão do agente, ainda não decidida: fazer antes da M3 das [máquinas virtuais](maquinas-virtuais.md), para as telas novas já nascerem no visual novo.
+| Etapa | Entrega |
+|---|---|
+| V1 | Tela inicial, barra, busca, folha de opções, cores novas nos modos claro e escuro. Feita em 2026-12-25 |
+| V2 | Escolher o fundo em Ajustes |
