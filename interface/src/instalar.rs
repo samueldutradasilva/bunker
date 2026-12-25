@@ -1,4 +1,4 @@
-//! Instalar do catálogo e atualizar, com a confirmação do que o app pede.
+//! Instalar do catálogo, atualizar e remover, com a confirmação do que o app pede.
 
 use crate::api::{self, Falha};
 use crate::blocos::tamanho;
@@ -102,12 +102,82 @@ pub fn Confirmar(
     }
 }
 
+/// Remover mantém os dados. Para apagá-los, o dono escreve o nome do app.
+#[component]
+pub fn Remover(
+    id: String,
+    aberto: RwSignal<bool>,
+    ao_pedir: Callback<()>,
+    mudou: Callback<()>,
+    aviso: RwSignal<Option<String>>,
+) -> impl IntoView {
+    let apagar = RwSignal::new(false);
+    let digitado = RwSignal::new(String::new());
+    let campo = format!("nome-{id}");
+    let pergunta = format!("Remover {id}?");
+    let app = StoredValue::new(id.clone());
+    let falta_o_nome = move || apagar.get() && digitado.with(|d| app.with_value(|a| d.trim() != a));
+    let sim = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        if falta_o_nome() {
+            return;
+        }
+        // Copiado antes de fechar: fechada a caixa, `app` deixa de existir.
+        let id = app.get_value();
+        let apagar_dados_de = apagar.get_untracked().then(|| id.clone());
+        ao_pedir.run(());
+        aberto.set(false);
+        spawn_local(async move {
+            let r = api::remover(&id, apagar_dados_de).await;
+            mudou.run(());
+            if let Err(Falha::Mensagem(m)) = r {
+                aviso.set(Some(m));
+            }
+        });
+    };
+    view! {
+        <form class="confirmar" aria-label=pergunta.clone() on:submit=sim>
+            <p>
+                <strong>{pergunta.clone()}</strong>
+            </p>
+            <p class="suave">
+                "O app para e sai do ar. Os dados ficam no servidor: se instalar de novo, ele volta com eles."
+            </p>
+            <label class="escolha">
+                <input type="checkbox" bind:checked=apagar />
+                "Apagar também os dados"
+            </label>
+            <Show when=move || apagar.get()>
+                <p class="erro">"Tudo o que o app guardou some para sempre. Não tem volta."</p>
+                <label for=campo.clone()>{format!("Para confirmar, escreva {id}")}</label>
+                <input
+                    id=campo.clone()
+                    type="text"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    bind:value=digitado
+                />
+            </Show>
+            <div class="botoes">
+                <button type="submit" class:perigo=apagar disabled=falta_o_nome>
+                    {move || if apagar.get() { "Remover e apagar os dados" } else { "Remover" }}
+                </button>
+                <button type="button" class="leve" on:click=move |_| aberto.set(false)>
+                    "Cancelar"
+                </button>
+            </div>
+        </form>
+    }
+}
+
 /// O andamento de uma operação, ou por que ela falhou.
 #[component]
 pub fn Andamento(operacao: Operacao, mudou: Callback<()>) -> impl IntoView {
     let (fazendo, falhou) = match operacao.tipo {
         TipoDeOperacao::Instalar => ("Instalando…", "A instalação falhou."),
         TipoDeOperacao::Atualizar => ("Atualizando…", "A atualização falhou."),
+        TipoDeOperacao::Remover => ("Removendo…", "A remoção falhou."),
     };
     let Some(erro) = operacao.erro else {
         return view! { <p class="suave" role="status">{fazendo}</p> }.into_any();

@@ -1,6 +1,8 @@
 //! Conversa com o `bunkerd`. Todo erro vira um texto pronto para a tela.
 
-use bunker_core::api::{AppDoCatalogo, AppInstalado, Entrada, Erro, Logs, Operacao, Recursos};
+use bunker_core::api::{
+    AppDoCatalogo, AppInstalado, Entrada, Erro, Logs, Operacao, Recursos, Remocao,
+};
 use bunker_core::manifesto::Permissao;
 use bunker_core::painel::Painel;
 use gloo_net::http::{Request, Response};
@@ -74,6 +76,14 @@ pub async fn comecar(id: &str, acao: &str, permitir: &[Permissao]) -> Result<(),
 pub async fn logs(id: &str) -> Result<Vec<String>, Falha> {
     let r = Request::get(&format!("/api/apps/{id}/logs")).send().await;
     ler::<Logs>(r).await.map(|l| l.linhas)
+}
+
+/// Volta assim que começa, como `comecar`.
+pub async fn remover(id: &str, apagar_dados_de: Option<String>) -> Result<(), Falha> {
+    let pedido = Request::post(&format!("/api/apps/{id}/remover"))
+        .json(&Remocao { apagar_dados_de })
+        .map_err(|_| Falha::Mensagem("Não consegui montar o pedido.".into()))?;
+    conferir(pedido.send().await).await.map(|_| ())
 }
 
 pub async fn dispensar(id: &str) -> Result<(), Falha> {

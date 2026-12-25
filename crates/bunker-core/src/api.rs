@@ -69,9 +69,20 @@ pub struct AppInstalado {
 pub enum TipoDeOperacao {
     Instalar,
     Atualizar,
+    Remover,
 }
 
-/// Uma instalação ou atualização pedida pela interface
+/// Corpo de `POST /api/apps/{id}/remover`, da interface.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Remocao {
+    /// O nome do app, digitado pelo dono, para apagar também os dados. Sem
+    /// ele, os dados ficam.
+    #[serde(default)]
+    pub apagar_dados_de: Option<String>,
+}
+
+/// Uma instalação, atualização ou remoção pedida pela interface
 /// (`GET /api/operacoes`). As que deram certo saem da lista.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Operacao {

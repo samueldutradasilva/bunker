@@ -63,3 +63,6 @@ No painel, o campo de nome já põe `svc:`. Quem escreve `svc:bunker` cria o `sv
 
 ## Teste que cria processo não divide arquivo com teste de socket (2026-12-24)
 `religa_sobre_o_resto_antigo…` falhou uma vez no CI: entre criar o processo e trocar de programa, o filho segura cópias dos sockets do pai, então o socket "fechado" ainda atendia. Reproduzido com um laço que cria processos sem parar. O Rust roda os testes de um arquivo no mesmo processo; arquivos separados rodam um de cada vez.
+
+## Fechar o componente mata o que ele guardava (2026-12-24)
+Na tela de remover, a caixa fechava (`aberto.set(false)`) e só depois a tarefa lia o `StoredValue` dela. Fechada, o valor já não existe, e o pedido nunca saía. Copie o que a tarefa precisa antes de fechar. O teste no navegador pegou; os testes do servidor não tinham como.

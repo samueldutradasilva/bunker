@@ -13,9 +13,10 @@ mod log;
 
 use api::Falha;
 use blocos::{Arrumar, Medida};
+use bunker_core::api::TipoDeOperacao;
 use bunker_core::api::{AppInstalado, Operacao, Recursos};
 use bunker_core::painel::{Painel, TipoDeBloco};
-use instalar::{Andamento, Catalogo, Confirmar};
+use instalar::{Andamento, Catalogo, Confirmar, Remover};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use log::{Log, TextoDoLog};
@@ -227,10 +228,14 @@ fn Apps(
     let log = Log::new(mudou);
     let vazio =
         move || apps.with(Vec::is_empty) && operacoes.with(Vec::is_empty) && aviso.get().is_none();
-    // Operação de app que ainda não está na lista de instalados.
+    // Operação de app que não está na lista de instalados: um que chega, ou
+    // um que saiu e deixou um erro (os dados não puderam ser apagados).
     let chegando = move || {
         let mut o = operacoes.get();
-        o.retain(|o| apps.with(|a| a.iter().all(|a| a.id != o.app)));
+        o.retain(|o| {
+            let saiu_bem = o.tipo == TipoDeOperacao::Remover && o.erro.is_none();
+            !saiu_bem && apps.with(|a| a.iter().all(|a| a.id != o.app))
+        });
         o
     };
     view! {
@@ -341,8 +346,15 @@ fn Cartao(
             </Show>
         }
     });
+    let removendo = RwSignal::new(false);
     let id_do_log = StoredValue::new(app.id.clone());
     let log_aberto = move || id_do_log.with_value(|id| log.aberto(id));
+    // App removido não tem log para buscar.
+    let fechar_log = Callback::new(move |()| {
+        if untrack(log_aberto) {
+            id_do_log.with_value(|id| log.alternar(id));
+        }
+    });
     // Só vira link o que é mesmo um endereço HTTPS.
     let endereco = app.endereco.clone().filter(|e| e.starts_with("https://"));
     view! {
@@ -369,7 +381,19 @@ fn Cartao(
                 >
                     {move || if log_aberto() { "Fechar log" } else { "Log" }}
                 </button>
+                <button
+                    class="leve"
+                    aria-label=format!("Remover {}", app.id)
+                    aria-expanded=move || removendo.get().to_string()
+                    disabled=ocupado
+                    on:click=move |_| removendo.update(|r| *r = !*r)
+                >
+                    "Remover"
+                </button>
             </div>
+            <Show when=move || removendo.get()>
+                <Remover id=id_do_log.get_value() aberto=removendo ao_pedir=fechar_log mudou aviso />
+            </Show>
             <Show when=log_aberto>
                 <TextoDoLog log id=id_do_log.get_value() />
             </Show>

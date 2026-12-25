@@ -162,6 +162,7 @@ async fn sem_sessao_nada_da_api_responde() {
         (Method::POST, "/api/operacoes/whoami/dispensar"),
         (Method::POST, "/api/apps/segredo/instalar"),
         (Method::POST, "/api/apps/whoami/atualizar"),
+        (Method::POST, "/api/apps/whoami/remover"),
         (Method::GET, "/api/recursos"),
         (Method::GET, "/api/painel"),
         (Method::PUT, "/api/painel"),
@@ -195,7 +196,7 @@ async fn sem_sessao_nada_da_api_responde() {
 }
 
 #[tokio::test]
-async fn segredos_e_remover_nao_existem_nem_para_quem_entrou() {
+async fn segredos_nao_existem_nem_para_quem_entrou() {
     let w = web();
     w.bancada.post("/apps/segredo/instalar").await;
     assert_eq!(
@@ -206,7 +207,7 @@ async fn segredos_e_remover_nao_existem_nem_para_quem_entrou() {
     let c = w.entrar().await;
     for (metodo, caminho) in [
         (Method::GET, "/api/apps/segredo/segredos"),
-        (Method::POST, "/api/apps/segredo/remover?apagar_dados=true"),
+        (Method::POST, "/apps/segredo/remover?apagar_dados=true"),
         (Method::POST, "/apps/whoami/instalar"),
         (Method::GET, "/apps"),
         (Method::GET, "/apps/segredo/logs"),
@@ -639,4 +640,86 @@ async fn log_do_app_vem_como_texto_curto_e_nunca_fica_aberto() {
         assert_eq!(linhas.len(), 200, "{q}");
         assert_eq!(linhas[199], "linha 499");
     }
+}
+
+#[tokio::test]
+async fn remover_mantem_os_dados_e_so_apaga_com_o_nome_do_app() {
+    let w = web_com(comum::bancada());
+    let c = w.entrar().await;
+    let banco = w
+        .bancada
+        .dados
+        .path()
+        .join("apps/vaultwarden/data/db.sqlite3");
+    let instalar = async || {
+        let r = w.bancada.post("/apps/vaultwarden/instalar").await;
+        assert_eq!(r.0, StatusCode::OK);
+    };
+    let remover = async |consulta: &str, corpo: &str| {
+        let caminho = format!("/api/apps/vaultwarden/remover{consulta}");
+        w.pedir(Method::POST, &caminho, Some(&c), corpo)
+            .await
+            .status
+    };
+    instalar().await;
+    std::fs::write(&banco, "senhas sintéticas").unwrap();
+
+    let antes = w.bancada.executor.historico().len();
+    for ruim in [
+        "",
+        "null",
+        r#"{"apagar_dados_de":""}"#,
+        r#"{"apagar_dados_de":"escuta"}"#,
+        r#"{"apagar_dados_de":"VAULTWARDEN"}"#,
+        r#"{"apagar_dados_de":true}"#,
+        r#"{"apagar_dados":true}"#,
+    ] {
+        assert_eq!(remover("", ruim).await, StatusCode::BAD_REQUEST, "{ruim}");
+    }
+    assert_eq!(w.bancada.executor.historico().len(), antes, "nada rodou");
+    assert_eq!(w.ler(&c, "/api/apps").await[0]["id"], "vaultwarden");
+
+    // O jeito da API local de pedir para apagar não vale aqui.
+    assert_eq!(
+        remover("?apagar_dados=true", "{}").await,
+        StatusCode::ACCEPTED
+    );
+    assert_eq!(w.fim_das_operacoes(&c).await, serde_json::json!([]));
+    assert_eq!(w.ler(&c, "/api/apps").await, serde_json::json!([]));
+    assert!(banco.is_file(), "os dados ficam");
+    assert_eq!(
+        remover("", "{}").await,
+        StatusCode::CONFLICT,
+        "já não está instalado"
+    );
+
+    // Instalar de novo encontra os mesmos dados; com o nome certo, somem.
+    instalar().await;
+    assert!(banco.is_file());
+    let certo = r#"{"apagar_dados_de":"vaultwarden"}"#;
+    assert_eq!(remover("", certo).await, StatusCode::ACCEPTED);
+    assert_eq!(w.fim_das_operacoes(&c).await, serde_json::json!([]));
+    assert!(!w.bancada.dados.path().join("apps/vaultwarden").exists());
+}
+
+#[tokio::test]
+async fn remocao_que_falha_mantem_o_app_e_mostra_o_motivo() {
+    let w = web_com(comum::bancada());
+    let c = w.entrar().await;
+    w.bancada.post("/apps/vaultwarden/instalar").await;
+    w.bancada.executor.falhar_uma_vez(" down");
+    let caminho = "/api/apps/vaultwarden/remover";
+    let certo = r#"{"apagar_dados_de":"vaultwarden"}"#;
+    w.pedir(Method::POST, caminho, Some(&c), certo).await;
+    let falhas = w.fim_das_operacoes(&c).await;
+    assert_eq!(falhas[0]["tipo"], "remover");
+    assert!(falhas[0]["erro"].as_str().unwrap().contains("remover"));
+    assert_eq!(w.ler(&c, "/api/apps").await[0]["id"], "vaultwarden");
+    assert!(
+        w.bancada
+            .dados
+            .path()
+            .join("apps/vaultwarden/data")
+            .is_dir()
+    );
 }

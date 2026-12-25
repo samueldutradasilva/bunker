@@ -52,3 +52,7 @@ ul.simples { display: block; list-style: disc; padding-left: 1.25rem; }
 a { color: var(--cor); overflow-wrap: anywhere; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; max-height: 12rem; overflow: auto; margin: 0.5rem 0; }
 pre.log { max-height: 22rem; background: var(--fundo); padding: 0.5rem; border-radius: 0.375rem; }
+button.perigo { background: var(--alerta); border-color: var(--alerta); }
+.escolha { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.escolha input { width: 1.25rem; min-height: 1.25rem; accent-color: var(--cor); }
+.confirmar input[type="text"] { width: 100%; margin-top: 0.5rem; }

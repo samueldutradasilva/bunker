@@ -29,4 +29,6 @@ Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede d
 
 "Log" mostra as últimas 200 linhas do app e busca de novo a cada 2 segundos. Se você subir para ler, a tela não puxa de volta para o fim.
 
-Remover e ver segredos continuam só na linha de comando.
+"Remover" para o app e mantém os dados: ao instalar de novo, ele volta com eles. Para apagar os dados junto, marque a opção e escreva o nome do app. Não tem volta.
+
+Ver segredos, e apagar os dados de um app que já foi removido, continuam só na linha de comando.

@@ -1,6 +1,6 @@
 # 0017: O log na interface é buscado a cada 2 segundos, sem conexão aberta
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 17 em 2026-12-24)
 - Data: 2026-12-24
 - Decidido por: agente
 - Relaciona: [0013](0013-acesso-a-interface.md), [0015](0015-api-local-em-socket.md)
