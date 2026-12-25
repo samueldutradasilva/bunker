@@ -32,6 +32,7 @@ pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
 pub struct Estado {
     pub gerenciador: Arc<Gerenciador>,
     pub maquinas: Arc<maquinas::Maquinas>,
+    pub sistemas: Arc<maquinas::sistemas::Sistemas>,
 }
 
 /// Monta as rotas da API. Um `Router` do axum é uma tabela

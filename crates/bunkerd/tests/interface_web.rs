@@ -165,6 +165,9 @@ async fn sem_sessao_nada_da_api_responde() {
         (Method::POST, "/api/apps/whoami/remover"),
         (Method::GET, "/api/recursos"),
         (Method::GET, "/api/maquinas"),
+        (Method::GET, "/api/sistemas"),
+        (Method::POST, "/api/sistemas/debian/baixar"),
+        (Method::POST, "/api/sistemas/debian/apagar"),
         (Method::GET, "/api/painel"),
         (Method::PUT, "/api/painel"),
         (Method::POST, "/api/painel/desfazer"),
@@ -723,4 +726,40 @@ async fn remocao_que_falha_mantem_o_app_e_mostra_o_motivo() {
             .join("apps/vaultwarden/data")
             .is_dir()
     );
+}
+
+#[tokio::test]
+async fn sistemas_so_aceitam_o_que_esta_na_lista_e_da_propria_pagina() {
+    let w = web();
+    let c = w.entrar().await;
+    let lista = w.ler(&c, "/api/sistemas").await;
+    assert_eq!(lista[0]["id"], "ubuntu");
+    assert_eq!(lista[0]["situacao"], "por-baixar");
+    for (id, status) in [
+        ("outro", StatusCode::NOT_FOUND),
+        ("..%2Fapps", StatusCode::NOT_FOUND),
+        ("https%3A%2F%2Fexemplo.org%2Fa.iso", StatusCode::NOT_FOUND),
+        ("debian", StatusCode::NO_CONTENT),
+    ] {
+        let r = w
+            .pedir(
+                Method::POST,
+                &format!("/api/sistemas/{id}/apagar"),
+                Some(&c),
+                "",
+            )
+            .await;
+        assert_eq!(r.status, status, "{id}: {}", r.corpo);
+    }
+    let de_fora = w
+        .pedir_de(
+            Method::POST,
+            "/api/sistemas/debian/baixar",
+            Some(&c),
+            "",
+            Some("https://outro.exemplo.ts.net"),
+        )
+        .await;
+    assert_eq!(de_fora.status, StatusCode::FORBIDDEN);
+    assert_eq!(w.bancada.executor.historico_de("curl").len(), 0);
 }

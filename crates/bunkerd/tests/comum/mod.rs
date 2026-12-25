@@ -49,6 +49,12 @@ fn bancada_com(catalogo: Arc<Catalogo>) -> Bancada {
     Bancada {
         estado: bunkerd::Estado {
             gerenciador: Arc::new(gerenciador),
+            sistemas: Arc::new(bunkerd::maquinas::sistemas::Sistemas::new(
+                bunker_core::sistemas::ler(include_str!("../../../../catalogo/sistemas.toml"))
+                    .unwrap(),
+                dados.path(),
+                executor.clone(),
+            )),
             maquinas: Arc::new(
                 bunkerd::maquinas::Maquinas::new(executor.clone()).com_sinais_em(dados.path()),
             ),

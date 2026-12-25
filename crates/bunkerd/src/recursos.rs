@@ -27,6 +27,12 @@ pub async fn medir(dados: &Path) -> Result<Recursos> {
     })
 }
 
+/// O que os apps e as máquinas ainda podem ocupar, em bytes.
+pub fn disco_livre(pasta: &Path) -> Result<u64> {
+    let disco = nix::sys::statvfs::statvfs(pasta)?;
+    Ok(disco.blocks_available() as u64 * disco.fragment_size() as u64)
+}
+
 fn estranho(arquivo: &str) -> Error {
     Error::new(ErrorKind::InvalidData, format!("não entendi {arquivo}"))
 }

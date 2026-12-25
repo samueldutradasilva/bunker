@@ -1,7 +1,9 @@
 //! Máquinas virtuais, pelo `virsh` (decisões 0004, 0019 e 0020).
 //!
-//! Por enquanto, só a conferência: este servidor consegue ter máquinas, e
-//! com o isolamento de pé?
+//! Aqui, a conferência: este servidor consegue ter máquinas, e com o
+//! isolamento de pé? Em `sistemas`, os sistemas para instalar nelas.
+
+pub mod sistemas;
 
 use crate::apps::executor::{Comando, Executor};
 use bunker_core::api::{FaltaParaMaquinas, Maquinas as Resposta};

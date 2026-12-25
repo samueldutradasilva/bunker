@@ -8,6 +8,7 @@
 pub mod acesso;
 pub mod operacoes;
 pub mod painel;
+mod sistemas;
 
 use crate::Estado;
 use acesso::{Acesso, Recusa};
@@ -88,6 +89,7 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         .route("/maquinas", get(crate::maquinas_virtuais))
         .route("/apps/{id}/logs", get(logs))
         .with_state(estado.clone())
+        .merge(sistemas::rotas(estado.clone()))
         .merge(operacoes::rotas(Operacoes::new(estado)))
         .merge(
             Router::new()

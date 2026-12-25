@@ -13,6 +13,8 @@
 | M5 | Windows 11, com envio da ISO | O instalador do Windows abre num servidor com KVM | M4 |
 | M6 | Máquina descartável | Arquivo criado some ao voltar ao ponto limpo; a base não muda | M4 |
 
-M1 foi implementada em 2026-12-24 (decisão 0021). Falta a conferência à mão na VM do dono.
+M1 foi implementada em 2026-12-24 (decisão 0021). Conferida na VM do dono em 2026-12-25: "pronto para máquinas virtuais".
+
+M2 foi implementada em 2026-12-25 (decisão 0022).
 
 M4 é o primeiro ponto em que dá para instalar um Linux inteiro. A conferência à mão é na VM de testes do dono, que oferece KVM (visto em 2026-12-24). A do Windows, na M5, espera mais memória e disco.
