@@ -97,6 +97,8 @@ def main():
     qemu = subprocess.run(["sudo", "-u", "libvirt-qemu", "ls", str(DADOS)], capture_output=True)
     conferir("o QEMU atravessa, mas não lista os apps", qemu.returncode != 0, True)
 
+    conferir("AppArmor cerca a máquina", "apparmor" in virsh("dominfo", "bunker-um"), True)
+
     i.agir("um", "reiniciar")
     i.agir("um", "ligar-com-servidor")
     conferir("liga com o servidor", i.maquina("um")["liga_com_servidor"], True)

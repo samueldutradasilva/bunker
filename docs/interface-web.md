@@ -33,6 +33,10 @@ Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede d
 
 "Máquinas virtuais" diz se o servidor pode ter máquinas e, se não, o que falta. No terminal, `bunker maquinas` mostra o mesmo.
 
-Com o servidor pronto, o bloco lista os sistemas: Ubuntu Server e Debian. "Baixar" traz o arquivo do site oficial e confere se é igual ao publicado. Dá para fechar a página. "Cancelar" e "Apagar" liberam o espaço. Criar a máquina ainda não dá.
+Com o servidor pronto, o bloco lista os sistemas: Ubuntu Server e Debian. "Baixar" traz o arquivo do site oficial e confere se é igual ao publicado. Dá para fechar a página. "Cancelar" e "Apagar" liberam o espaço.
+
+Com um sistema baixado, aparece "Criar máquina". Escolha nome, memória, processadores e disco; a página diz os máximos, que deixam 2 GB para o servidor. A tela da máquina no navegador ainda não existe, então ainda não dá para instalar o sistema.
+
+"Desligar" pede ao sistema que desligue. Se ele não obedecer, "Forçar desligamento" é como tirar da tomada. "Remover" guarda o disco, e "Trazer de volta" refaz a máquina. Para apagar o disco, escreva o nome dela. Não tem volta.
 
 Ver segredos, e apagar os dados de um app que já foi removido, continuam só na linha de comando.
