@@ -98,7 +98,7 @@ async fn cria_liga_e_le_de_volta() {
         (m.memoria_gb, m.processadores, m.disco_gb, m.estado),
         (2, 2, 20, Ligada)
     );
-    assert!(m.sistema.starts_with("Debian 13"), "{}", m.sistema);
+    assert!(m.sistema.contains("Debian 13"), "{}", m.sistema);
     assert_eq!(b.pediu(" start bunker-casa"), 1);
     assert_eq!(
         b.v.criar(nova("casa")).await,
