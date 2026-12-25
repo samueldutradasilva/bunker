@@ -115,8 +115,9 @@ impl Maquinas {
         self.rodar_ate("virsh", &args, espera).await
     }
 
+    /// Os programas que preparam o disco: com o servidor ocupado, gravar demora.
     async fn rodar(&self, programa: &str, args: &[&str]) -> Result<String, FalhaDoVirsh> {
-        self.rodar_ate(programa, args, ESPERA).await
+        self.rodar_ate(programa, args, ESPERA_LONGA).await
     }
 
     async fn rodar_ate(

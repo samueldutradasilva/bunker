@@ -64,7 +64,7 @@ impl From<FalhaDoVirsh> for ErroMaquina {
                 "falta um programa das máquinas no servidor; rode de novo scripts/instalar-bunker.sh"
                     .into()
             }
-            FalhaDoVirsh::Demorou => "o libvirt demorou demais para responder".into(),
+            FalhaDoVirsh::Demorou => "o servidor demorou demais para responder".into(),
             FalhaDoVirsh::Recusou(m) => format!("o libvirt recusou: {m}"),
         })
     }
@@ -246,13 +246,7 @@ impl Virtuais {
                     .get(&no_libvirt)
                     .copied()
                     .unwrap_or(EstadoDaMaquina::Desconhecido),
-                teclado: xml.contains("bunker:preparo").then(|| {
-                    if xml.contains("teclado='abnt2'") {
-                        Teclado::Abnt2
-                    } else {
-                        Teclado::Americano
-                    }
-                }),
+                teclado: teclado(&xml),
                 liga_com_servidor: com_servidor.lines().any(|l| l.trim() == no_libvirt),
                 nome: nome.0,
             });
@@ -689,6 +683,17 @@ fn marca_do_preparo(teclado: Teclado) -> String {
     )
 }
 
+/// O libvirt troca as aspas da marca ao guardar.
+fn teclado(xml: &str) -> Option<Teclado> {
+    let marca = entre(xml, "<bunker:preparo", ">")?;
+    let valor = marca.split_once("teclado=")?.1;
+    match valor.trim_matches(['\'', '"', '/']) {
+        "abnt2" => Some(Teclado::Abnt2),
+        "americano" => Some(Teclado::Americano),
+        _ => None,
+    }
+}
+
 fn entre<'a>(texto: &'a str, inicio: &str, fim: &str) -> Option<&'a str> {
     let resto = &texto[texto.find(inicio)? + inicio.len()..];
     Some(&resto[..resto.find(fim)?])
@@ -781,6 +786,16 @@ mod testes {
         assert_eq!(memoria_em_gb(&xml), 2);
         assert_eq!(conteudo(&xml, "vcpu"), Some("3"));
         assert_eq!(entre(&xml, "<description>", " GB"), Some("20"));
+    }
+
+    #[test]
+    fn le_o_teclado_com_qualquer_aspa() {
+        for t in [Teclado::Abnt2, Teclado::Americano] {
+            let marca = marca_do_preparo(t);
+            assert_eq!(teclado(&marca), Some(t));
+            assert_eq!(teclado(&marca.replace('\'', "\"")), Some(t));
+        }
+        assert_eq!(teclado("<domain/>"), None);
     }
 
     #[test]
