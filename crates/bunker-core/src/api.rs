@@ -178,6 +178,78 @@ pub struct SistemaDisponivel {
     pub situacao: SituacaoDoSistema,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EstadoDaMaquina {
+    Ligada,
+    Desligando,
+    Desligada,
+    /// O QEMU pausa a máquina quando o disco do servidor enche.
+    Pausada,
+    Desconhecido,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MaquinaVirtual {
+    pub nome: String,
+    /// Nome e versão do sistema com que foi criada.
+    pub sistema: String,
+    pub memoria_gb: u32,
+    pub processadores: u32,
+    /// Até onde o disco pode crescer.
+    pub disco_gb: u32,
+    /// O que ele ocupa agora, em bytes.
+    pub disco_ocupado: u64,
+    pub estado: EstadoDaMaquina,
+    pub liga_com_servidor: bool,
+}
+
+/// O disco de uma máquina removida, que o dono não quis apagar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sobra {
+    pub nome: String,
+    pub ocupado: u64,
+}
+
+/// O máximo que uma máquina nova pode pedir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LimitesDasMaquinas {
+    /// Vale para a soma de todas as máquinas ligadas.
+    pub memoria_gb: u32,
+    pub processadores: u32,
+    pub disco_minimo_gb: u32,
+    pub disco_gb: u32,
+}
+
+/// Resposta de `GET /api/virtuais`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListaDeMaquinas {
+    pub maquinas: Vec<MaquinaVirtual>,
+    pub sobras: Vec<Sobra>,
+    pub limites: LimitesDasMaquinas,
+}
+
+/// Corpo de `POST /api/virtuais`. `sistema` é um `id` da lista.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NovaMaquina {
+    pub nome: String,
+    pub sistema: String,
+    pub memoria_gb: u32,
+    pub processadores: u32,
+    pub disco_gb: u32,
+}
+
+/// Corpo de `POST /api/virtuais/{nome}/remover` e de
+/// `POST /api/sobras/{nome}/apagar`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemocaoDeMaquina {
+    /// O nome da máquina, digitado pelo dono, para apagar o disco.
+    #[serde(default)]
+    pub apagar_disco_de: Option<String>,
+}
+
 /// Corpo de `POST /api/entrar`, da interface web. Sem `Debug`, para a senha
 /// não ir parar num log por engano.
 #[derive(Clone, Serialize, Deserialize)]

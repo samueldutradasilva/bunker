@@ -1,8 +1,8 @@
 //! Conversa com o `bunkerd`. Todo erro vira um texto pronto para a tela.
 
 use bunker_core::api::{
-    AppDoCatalogo, AppInstalado, Entrada, Erro, Logs, Maquinas, Operacao, Recursos, Remocao,
-    SistemaDisponivel,
+    AppDoCatalogo, AppInstalado, Entrada, Erro, ListaDeMaquinas, Logs, Maquinas, NovaMaquina,
+    Operacao, Recursos, Remocao, RemocaoDeMaquina, SistemaDisponivel,
 };
 use bunker_core::manifesto::Permissao;
 use bunker_core::painel::Painel;
@@ -70,6 +70,44 @@ pub async fn sistemas() -> Result<Vec<SistemaDisponivel>, Falha> {
 pub async fn agir_no_sistema(id: &str, acao: &str) -> Result<(), Falha> {
     let pedido = Request::post(&format!("/api/sistemas/{id}/{acao}"));
     conferir(pedido.send().await).await.map(|_| ())
+}
+
+pub async fn virtuais() -> Result<ListaDeMaquinas, Falha> {
+    ler(Request::get("/api/virtuais").send().await).await
+}
+
+/// Manda `corpo` em JSON; só importa se deu certo.
+async fn mandar(caminho: &str, corpo: &impl serde::Serialize) -> Result<(), Falha> {
+    let pedido = Request::post(caminho)
+        .json(corpo)
+        .map_err(|_| Falha::Mensagem("Não consegui montar o pedido.".into()))?;
+    conferir(pedido.send().await).await.map(|_| ())
+}
+
+pub async fn criar_maquina(nova: NovaMaquina) -> Result<(), Falha> {
+    mandar("/api/virtuais", &nova).await
+}
+
+pub async fn agir_na_maquina(nome: &str, acao: &str) -> Result<(), Falha> {
+    let pedido = Request::post(&format!("/api/virtuais/{nome}/{acao}"));
+    conferir(pedido.send().await).await.map(|_| ())
+}
+
+pub async fn remover_maquina(nome: &str, apagar_disco_de: Option<String>) -> Result<(), Falha> {
+    let corpo = RemocaoDeMaquina { apagar_disco_de };
+    mandar(&format!("/api/virtuais/{nome}/remover"), &corpo).await
+}
+
+pub async fn trazer_de_volta(nome: &str) -> Result<(), Falha> {
+    let pedido = Request::post(&format!("/api/sobras/{nome}/trazer-de-volta"));
+    conferir(pedido.send().await).await.map(|_| ())
+}
+
+pub async fn apagar_sobra(nome: &str) -> Result<(), Falha> {
+    let corpo = RemocaoDeMaquina {
+        apagar_disco_de: Some(nome.into()),
+    };
+    mandar(&format!("/api/sobras/{nome}/apagar"), &corpo).await
 }
 
 pub async fn operacoes() -> Result<Vec<Operacao>, Falha> {

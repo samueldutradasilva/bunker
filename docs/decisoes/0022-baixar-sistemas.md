@@ -1,6 +1,6 @@
 # 0022: Quem baixa os sistemas é o `curl`, e só o arquivo conferido ganha o nome definitivo
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 21, 2026-12-25)
 - Data: 2026-12-25
 - Decidido por: usuário (lista pronta), agente (como)
 - Relaciona: [0016](0016-operacoes-longas-pela-interface.md), [0020](0020-como-guardar-as-maquinas.md)
@@ -26,4 +26,4 @@ Um download por vez, com 2 GB de folga no disco. Cancelar apaga o pedaço.
 ## Consequências
 - Se o `bunkerd` reiniciar, o download para. Ao tocar em "Baixar" de novo, continua.
 - Versão nova de um sistema chega com a atualização do Bunker. Ao terminar de baixá-la, a antiga sai do disco.
-- Os arquivos ficam em `/var/lib/bunker/sistemas`, que o usuário do QEMU ainda não lê. A M3 resolve a permissão.
+- Os arquivos ficam em `/var/lib/bunker/sistemas`, e o usuário do QEMU chega a eles pela permissão da decisão [0023](0023-ciclo-das-maquinas.md).

@@ -6,6 +6,7 @@
 //! nova na API local não aparece aqui sozinha.
 
 pub mod acesso;
+mod maquinas;
 pub mod operacoes;
 pub mod painel;
 mod sistemas;
@@ -90,6 +91,7 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         .route("/apps/{id}/logs", get(logs))
         .with_state(estado.clone())
         .merge(sistemas::rotas(estado.clone()))
+        .merge(maquinas::rotas(estado.clone()))
         .merge(operacoes::rotas(Operacoes::new(estado)))
         .merge(
             Router::new()

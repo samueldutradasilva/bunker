@@ -88,6 +88,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Prepara, duas vezes
         run: |
+          sudo groupadd --system bunker-dono
+          sudo useradd --system --home-dir /var/lib/bunker --no-create-home --shell /usr/sbin/nologin -G docker bunker
           sudo bash scripts/preparar-maquinas.sh
           sudo bash scripts/preparar-maquinas.sh
       - name: Isolamento da rede
@@ -97,15 +99,26 @@ jobs:
       - name: O serviço enxerga o libvirt de dentro das travas do systemd
         run: |
           cargo build --locked -p bunkerd -p bunker
-          sudo groupadd --system bunker-dono
-          sudo useradd --system --home-dir /var/lib/bunker --shell /usr/sbin/nologin -G docker,libvirt bunker
           sudo install -m 0755 target/debug/bunkerd target/debug/bunker /usr/local/bin/
           sudo cp -r catalogo /usr/local/share/bunker/
           sudo install -m 0644 deploy/bunkerd.service /etc/systemd/system/
-          sudo install -D -m 0644 deploy/maquinas/bunkerd-maquinas.conf /etc/systemd/system/bunkerd.service.d/maquinas.conf
+          # A página não importa aqui, só a porta dela.
+          sudo mkdir -p /usr/local/share/bunker/interface
+          for a in index.html estilo.css inicio.js interface.js interface_bg.wasm; do sudo touch /usr/local/share/bunker/interface/$a; done
           sudo systemctl daemon-reload
           sudo systemctl start bunkerd
           sleep 3
           sudo bunker maquinas | tee saida
           # O KVM depende do computador que o GitHub emprestar; o resto não.
           if [ -e /dev/kvm ]; then grep -q "está pronto" saida; else [ "$(grep -c '^- ' saida)" = 1 ] && grep -q KVM saida; fi
+      - name: Ciclo de vida das máquinas, com KVM
+        run: |
+          [ -e /dev/kvm ] || { echo "::warning::sem KVM neste computador: o ciclo de vida não foi testado"; exit 0; }
+          echo 'senha sintética de teste' | sudo -u bunker bunkerd --dados /var/lib/bunker senha
+          sudo python3 tests-maquinas/ciclo.py
+      - name: Se falhou, o que os serviços disseram
+        if: failure()
+        run: |
+          sudo journalctl -u bunkerd -u libvirtd --no-pager | tail -60
+          sudo dmesg | grep -i apparmor | grep -i denied | tail -20
+          sudo tail -n 30 /var/log/libvirt/qemu/*.log || true

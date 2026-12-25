@@ -8,10 +8,13 @@ use axum::http::{Method, Request, StatusCode};
 use bunker_core::catalogo::Catalogo;
 use bunkerd::apps::Gerenciador;
 use bunkerd::apps::executor::ExecutorFalso;
+use bunkerd::maquinas::{Maquinas, sistemas::Sistemas, virtuais::Virtuais};
 use http_body_util::BodyExt;
 use std::path::Path;
 use std::sync::Arc;
 use tower::ServiceExt;
+
+const LISTA_DE_SISTEMAS: &str = include_str!("../../../../catalogo/sistemas.toml");
 
 pub struct Bancada {
     pub estado: bunkerd::Estado,
@@ -46,18 +49,19 @@ fn bancada_com(catalogo: Arc<Catalogo>) -> Bancada {
     let gerenciador = Gerenciador::new(catalogo, dados.path(), executor.clone())
         .sem_espera_do_tailscale()
         .com_leitor(docker.clone());
+    let sistemas = bunker_core::sistemas::ler(LISTA_DE_SISTEMAS).unwrap();
+    let sistemas = Arc::new(Sistemas::new(sistemas, dados.path(), executor.clone()));
+    let maquinas = Arc::new(Maquinas::new(executor.clone()).com_sinais_em(dados.path()));
     Bancada {
         estado: bunkerd::Estado {
             gerenciador: Arc::new(gerenciador),
-            sistemas: Arc::new(bunkerd::maquinas::sistemas::Sistemas::new(
-                bunker_core::sistemas::ler(include_str!("../../../../catalogo/sistemas.toml"))
-                    .unwrap(),
+            virtuais: Arc::new(Virtuais::new(
+                maquinas.clone(),
+                sistemas.clone(),
                 dados.path(),
-                executor.clone(),
             )),
-            maquinas: Arc::new(
-                bunkerd::maquinas::Maquinas::new(executor.clone()).com_sinais_em(dados.path()),
-            ),
+            maquinas,
+            sistemas,
         },
         executor,
         docker,

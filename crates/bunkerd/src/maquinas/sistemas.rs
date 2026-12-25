@@ -81,6 +81,19 @@ impl Sistemas {
         self.pasta.join(&s.id).join(format!("{}.parcial", s.versao))
     }
 
+    /// Nome, versão e arquivo de um sistema já conferido.
+    pub fn para_instalar(&self, id: &str) -> Option<(String, PathBuf)> {
+        let s = self.achar(id).ok()?;
+        let iso = self.pronto(s);
+        if !iso.is_file() {
+            return None;
+        }
+        for pasta in [&self.pasta, &self.pasta.join(&s.id)] {
+            abrir_passagem(pasta).ok()?;
+        }
+        Some((format!("{} {}", s.nome, s.versao), iso))
+    }
+
     pub async fn listar(&self) -> Vec<SistemaDisponivel> {
         let downloads = self.downloads.lock().await;
         self.lista
@@ -180,6 +193,13 @@ impl Sistemas {
             _ => Ok(()),
         }
     }
+}
+
+/// Deixa o QEMU, que é outro usuário, atravessar a pasta sem poder listá-la.
+/// Quem não é o QEMU para antes, em `/var/lib/bunker` (preparar-maquinas.sh).
+pub(super) fn abrir_passagem(pasta: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(pasta, std::fs::Permissions::from_mode(0o711))
 }
 
 fn tamanho(arquivo: &Path) -> u64 {

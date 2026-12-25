@@ -1,0 +1,687 @@
+//! Criar, ligar, desligar e remover máquinas (decisões 0020 e 0023).
+//!
+//! O libvirt é quem sabe quais máquinas existem. Aqui só entram as que têm
+//! nome `bunker-`; as outras do servidor não aparecem nem são tocadas. Cada
+//! máquina tem uma pasta, com o disco e o XML que a descreve.
+
+use super::sistemas::{Sistemas, abrir_passagem};
+use super::{FalhaDoVirsh, Maquinas};
+use bunker_core::api::{EstadoDaMaquina, LimitesDasMaquinas, ListaDeMaquinas, MaquinaVirtual};
+use bunker_core::api::{NovaMaquina, Sobra};
+use std::collections::BTreeMap;
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+/// Todo nome no libvirt começa assim.
+const PREFIXO: &str = "bunker-";
+const GB: u64 = 1 << 30;
+/// Memória e disco que ficam para o servidor e os apps.
+const RESERVA: u64 = 2 * GB;
+const DISCO_MINIMO_GB: u32 = 5;
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ErroMaquina {
+    #[error(
+        "o nome precisa ter de 1 a 30 letras minúsculas sem acento, números ou hífens, e começar com letra"
+    )]
+    NomeInvalido,
+    #[error("{0}")]
+    ForaDoLimite(String),
+    #[error("{0}")]
+    NaoPode(String),
+    #[error("essa máquina não existe")]
+    NaoExiste,
+    #[error("o servidor ainda não pode ligar máquinas: {0}")]
+    ServidorNaoPronto(String),
+    #[error("o nome digitado não confere; nada foi apagado")]
+    NomeNaoConfere,
+    #[error("{0}")]
+    Libvirt(String),
+    #[error("não consegui mexer na pasta das máquinas: {0}")]
+    Pasta(String),
+}
+
+impl From<io::Error> for ErroMaquina {
+    fn from(e: io::Error) -> Self {
+        Self::Pasta(e.to_string())
+    }
+}
+
+impl From<FalhaDoVirsh> for ErroMaquina {
+    fn from(f: FalhaDoVirsh) -> Self {
+        Self::Libvirt(match f {
+            FalhaDoVirsh::NaoInstalado => "o libvirt não está instalado".into(),
+            FalhaDoVirsh::Demorou => "o libvirt demorou demais para responder".into(),
+            FalhaDoVirsh::Recusou(m) => format!("o libvirt recusou: {m}"),
+        })
+    }
+}
+
+/// Um nome conferido: serve de nome de pasta, de argumento e de texto no XML.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Nome(String);
+
+impl Nome {
+    pub fn novo(texto: &str) -> Result<Self, ErroMaquina> {
+        let bom = (1..=30).contains(&texto.len())
+            && texto.starts_with(|c: char| c.is_ascii_lowercase())
+            && texto
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        bom.then(|| Self(texto.into()))
+            .ok_or(ErroMaquina::NomeInvalido)
+    }
+
+    fn no_libvirt(&self) -> String {
+        format!("{PREFIXO}{}", self.0)
+    }
+}
+
+/// O que o dono pode pedir a uma máquina que existe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Acao {
+    Ligar,
+    Desligar,
+    /// Como tirar da tomada.
+    Forcar,
+    Reiniciar,
+    /// Volta de uma pausa, que o QEMU faz quando o disco do servidor enche.
+    Continuar,
+    LigarComServidor,
+    NaoLigarComServidor,
+}
+
+impl Acao {
+    pub fn pelo_nome(nome: &str) -> Option<Self> {
+        Some(match nome {
+            "ligar" => Self::Ligar,
+            "desligar" => Self::Desligar,
+            "forcar" => Self::Forcar,
+            "reiniciar" => Self::Reiniciar,
+            "continuar" => Self::Continuar,
+            "ligar-com-servidor" => Self::LigarComServidor,
+            "nao-ligar-com-servidor" => Self::NaoLigarComServidor,
+            _ => return None,
+        })
+    }
+}
+
+/// O tamanho do servidor.
+#[derive(Debug, Clone, Copy)]
+pub struct Servidor {
+    pub memoria: u64,
+    pub processadores: u32,
+    pub disco_livre: u64,
+}
+
+fn medir(pasta: &Path) -> io::Result<Servidor> {
+    Ok(Servidor {
+        memoria: crate::recursos::memoria_total()?,
+        processadores: std::thread::available_parallelism()?.get() as u32,
+        disco_livre: crate::recursos::disco_livre(pasta)?,
+    })
+}
+
+pub struct Virtuais {
+    maquinas: Arc<Maquinas>,
+    sistemas: Arc<Sistemas>,
+    pasta: PathBuf,
+    medir: fn(&Path) -> io::Result<Servidor>,
+    /// Uma mudança por vez: conferir a memória e ligar são um passo só.
+    trava: Mutex<()>,
+}
+
+impl Virtuais {
+    pub fn new(maquinas: Arc<Maquinas>, sistemas: Arc<Sistemas>, dados: &Path) -> Self {
+        Self {
+            maquinas,
+            sistemas,
+            pasta: dados.join("maquinas"),
+            medir,
+            trava: Mutex::default(),
+        }
+    }
+
+    /// Para testes: um servidor de outro tamanho.
+    pub fn com_servidor(mut self, medir: fn(&Path) -> io::Result<Servidor>) -> Self {
+        self.medir = medir;
+        self
+    }
+
+    fn pasta_de(&self, nome: &Nome) -> PathBuf {
+        self.pasta.join(&nome.0)
+    }
+
+    fn disco_de(&self, nome: &Nome) -> PathBuf {
+        self.pasta_de(nome).join("disco.qcow2")
+    }
+
+    fn xml_de(&self, nome: &Nome) -> PathBuf {
+        self.pasta_de(nome).join("maquina.xml")
+    }
+
+    fn servidor(&self) -> Result<Servidor, ErroMaquina> {
+        std::fs::create_dir_all(&self.pasta)?;
+        Ok((self.medir)(&self.pasta)?)
+    }
+
+    pub async fn listar(&self) -> Result<ListaDeMaquinas, ErroMaquina> {
+        let maquinas = self.existentes().await?;
+        let mut sobras = Vec::new();
+        for item in std::fs::read_dir(&self.pasta)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let Some(nome) = item.file_name().to_str().and_then(|n| Nome::novo(n).ok()) else {
+                continue;
+            };
+            let disco = self.disco_de(&nome);
+            if disco.exists() && maquinas.iter().all(|m| m.nome != nome.0) {
+                sobras.push(Sobra {
+                    ocupado: ocupado(&disco),
+                    nome: nome.0,
+                });
+            }
+        }
+        sobras.sort_by(|a, b| a.nome.cmp(&b.nome));
+        let limites = limites(&self.servidor()?, &maquinas);
+        Ok(ListaDeMaquinas {
+            maquinas,
+            sobras,
+            limites,
+        })
+    }
+
+    /// As máquinas do Bunker que o libvirt conhece, em ordem de nome.
+    async fn existentes(&self) -> Result<Vec<MaquinaVirtual>, ErroMaquina> {
+        let todas = self.maquinas.virsh(&["list", "--all", "--name"]).await?;
+        let nomes: Vec<Nome> = todas
+            .lines()
+            .filter_map(|l| Nome::novo(l.trim().strip_prefix(PREFIXO)?).ok())
+            .collect();
+        if nomes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let com_servidor = self
+            .maquinas
+            .virsh(&["list", "--all", "--autostart", "--name"])
+            .await?;
+        let estados = estados(&self.maquinas.virsh(&["domstats", "--state"]).await?);
+        let mut lista = Vec::new();
+        for nome in nomes {
+            let no_libvirt = nome.no_libvirt();
+            // Pode ter sido removida, por fora, entre um comando e outro.
+            let Ok(xml) = self.maquinas.virsh(&["dumpxml", &no_libvirt]).await else {
+                continue;
+            };
+            lista.push(MaquinaVirtual {
+                sistema: entre(&xml, "<title>", "</title>").unwrap_or("").into(),
+                memoria_gb: memoria_em_gb(&xml),
+                processadores: conteudo(&xml, "vcpu")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0),
+                disco_gb: entre(&xml, "<description>", " GB")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0),
+                disco_ocupado: ocupado(&self.disco_de(&nome)),
+                estado: estados
+                    .get(&no_libvirt)
+                    .copied()
+                    .unwrap_or(EstadoDaMaquina::Desconhecido),
+                liga_com_servidor: com_servidor.lines().any(|l| l.trim() == no_libvirt),
+                nome: nome.0,
+            });
+        }
+        lista.sort_by(|a, b| a.nome.cmp(&b.nome));
+        Ok(lista)
+    }
+
+    async fn achar(
+        &self,
+        nome: &Nome,
+    ) -> Result<(MaquinaVirtual, Vec<MaquinaVirtual>), ErroMaquina> {
+        let todas = self.existentes().await?;
+        let esta = todas
+            .iter()
+            .find(|m| m.nome == nome.0)
+            .cloned()
+            .ok_or(ErroMaquina::NaoExiste)?;
+        Ok((esta, todas))
+    }
+
+    /// Sem KVM, rede ou regra de isolamento, máquina nenhuma liga.
+    async fn exigir_servidor_pronto(&self) -> Result<(), ErroMaquina> {
+        match self.maquinas.conferir().await.faltas.first() {
+            None => Ok(()),
+            Some(f) => Err(ErroMaquina::ServidorNaoPronto(f.texto().into())),
+        }
+    }
+
+    /// Cria e liga. O sistema já tem de estar baixado e conferido.
+    pub async fn criar(&self, pedido: NovaMaquina) -> Result<(), ErroMaquina> {
+        let nome = Nome::novo(&pedido.nome)?;
+        let _trava = self.trava.lock().await;
+        self.exigir_servidor_pronto().await?;
+        let (sistema, iso) = self
+            .sistemas
+            .para_instalar(&pedido.sistema)
+            .ok_or_else(|| {
+                ErroMaquina::NaoPode("baixe o sistema antes de criar a máquina".into())
+            })?;
+        let todas = self.existentes().await?;
+        if todas.iter().any(|m| m.nome == nome.0) {
+            return Err(ErroMaquina::NaoPode(
+                "já há uma máquina com esse nome".into(),
+            ));
+        }
+        if self.disco_de(&nome).exists() {
+            return Err(ErroMaquina::NaoPode(
+                "há um disco guardado com esse nome; traga a máquina de volta, apague o disco ou escolha outro nome".into(),
+            ));
+        }
+        let limites = limites(&self.servidor()?, &todas);
+        conferir_tamanhos(&pedido, &limites)?;
+        cabe_na_memoria(pedido.memoria_gb, limites.memoria_gb, &ligadas(&todas))?;
+
+        let pasta = self.pasta_de(&nome);
+        std::fs::create_dir_all(&pasta)?;
+        for p in [&self.pasta, &pasta] {
+            abrir_passagem(p)?;
+        }
+        if let Err(e) = self.definir_nova(&nome, &pedido, &sistema, &iso).await {
+            // Nada existia com este nome: a pasta é toda desta tentativa.
+            let _ = std::fs::remove_dir_all(&pasta);
+            return Err(e);
+        }
+        self.maquinas
+            .virsh_demorado(&["start", &nome.no_libvirt()])
+            .await
+            .map_err(|e| {
+                let motivo = ErroMaquina::from(e);
+                ErroMaquina::Libvirt(format!("a máquina foi criada, mas não ligou: {motivo}"))
+            })?;
+        Ok(())
+    }
+
+    async fn definir_nova(
+        &self,
+        nome: &Nome,
+        pedido: &NovaMaquina,
+        sistema: &str,
+        iso: &Path,
+    ) -> Result<(), ErroMaquina> {
+        let disco = self.disco_de(nome);
+        self.maquinas
+            .rodar(
+                "qemu-img",
+                &[
+                    "create",
+                    "-q",
+                    "-f",
+                    "qcow2",
+                    &disco.to_string_lossy(),
+                    &format!("{}G", pedido.disco_gb),
+                ],
+            )
+            .await?;
+        let xml = descrever(nome, pedido, sistema, &disco, iso);
+        self.definir(nome, &xml).await
+    }
+
+    async fn definir(&self, nome: &Nome, xml: &str) -> Result<(), ErroMaquina> {
+        let arquivo = self.xml_de(nome);
+        std::fs::write(&arquivo, xml)?;
+        self.maquinas
+            .virsh(&["define", &arquivo.to_string_lossy()])
+            .await?;
+        Ok(())
+    }
+
+    pub async fn agir(&self, nome: &str, acao: Acao) -> Result<(), ErroMaquina> {
+        let nome = Nome::novo(nome)?;
+        let _trava = self.trava.lock().await;
+        let (esta, todas) = self.achar(&nome).await?;
+        let limite = || Ok::<_, ErroMaquina>(limites(&self.servidor()?, &todas).memoria_gb);
+        let comando: &[&str] = match acao {
+            Acao::Ligar => {
+                self.exigir_servidor_pronto().await?;
+                cabe_na_memoria(esta.memoria_gb, limite()?, &ligadas(&todas))?;
+                &["start"]
+            }
+            Acao::Desligar => &["shutdown"],
+            Acao::Forcar => &["destroy"],
+            Acao::Reiniciar => &["reboot"],
+            Acao::Continuar => &["resume"],
+            Acao::LigarComServidor => {
+                // Ao ligar o servidor, quem as liga é o libvirt, sem conferir
+                // a memória: a conta tem de fechar aqui.
+                let outras: Vec<_> = todas
+                    .iter()
+                    .filter(|m| m.liga_com_servidor && m.nome != esta.nome)
+                    .collect();
+                cabe_na_memoria(esta.memoria_gb, limite()?, &outras)?;
+                &["autostart"]
+            }
+            Acao::NaoLigarComServidor => &["autostart", "--disable"],
+        };
+        let no_libvirt = nome.no_libvirt();
+        let mut args = comando.to_vec();
+        args.push(&no_libvirt);
+        self.maquinas.virsh_demorado(&args).await?;
+        Ok(())
+    }
+
+    /// Tira a máquina do libvirt. O disco fica, com o XML ao lado, para ela
+    /// poder voltar; só some com o nome escrito em `apagar_disco_de`.
+    pub async fn remover(
+        &self,
+        nome: &str,
+        apagar_disco_de: Option<&str>,
+    ) -> Result<(), ErroMaquina> {
+        let nome = Nome::novo(nome)?;
+        if apagar_disco_de.is_some_and(|d| d != nome.0) {
+            return Err(ErroMaquina::NomeNaoConfere);
+        }
+        let _trava = self.trava.lock().await;
+        let (esta, _) = self.achar(&nome).await?;
+        if esta.estado != EstadoDaMaquina::Desligada {
+            return Err(ErroMaquina::NaoPode(
+                "desligue a máquina antes de remover".into(),
+            ));
+        }
+        let no_libvirt = nome.no_libvirt();
+        if apagar_disco_de.is_none() && self.pasta_de(&nome).is_dir() {
+            let xml = self
+                .maquinas
+                .virsh(&["dumpxml", "--inactive", &no_libvirt])
+                .await?;
+            std::fs::write(self.xml_de(&nome), xml)?;
+        }
+        self.maquinas.virsh(&["undefine", &no_libvirt]).await?;
+        if apagar_disco_de.is_some() {
+            self.apagar_pasta(&nome)?;
+        }
+        Ok(())
+    }
+
+    /// Uma sobra só existe se o libvirt não conhece mais a máquina.
+    async fn exigir_sobra(&self, nome: &Nome) -> Result<(), ErroMaquina> {
+        if self.existentes().await?.iter().any(|m| m.nome == nome.0) {
+            return Err(ErroMaquina::NaoPode("essa máquina ainda existe".into()));
+        }
+        if !self.disco_de(nome).exists() {
+            return Err(ErroMaquina::NaoExiste);
+        }
+        Ok(())
+    }
+
+    /// Refaz, desligada, a máquina que foi removida sem apagar o disco.
+    pub async fn trazer_de_volta(&self, nome: &str) -> Result<(), ErroMaquina> {
+        let nome = Nome::novo(nome)?;
+        let _trava = self.trava.lock().await;
+        self.exigir_sobra(&nome).await?;
+        let xml = std::fs::read_to_string(self.xml_de(&nome))?;
+        self.definir(&nome, &xml).await
+    }
+
+    pub async fn apagar_sobra(&self, nome: &str, digitado: &str) -> Result<(), ErroMaquina> {
+        let nome = Nome::novo(nome)?;
+        if digitado != nome.0 {
+            return Err(ErroMaquina::NomeNaoConfere);
+        }
+        let _trava = self.trava.lock().await;
+        self.exigir_sobra(&nome).await?;
+        self.apagar_pasta(&nome)
+    }
+
+    fn apagar_pasta(&self, nome: &Nome) -> Result<(), ErroMaquina> {
+        match std::fs::remove_dir_all(self.pasta_de(nome)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Qualquer estado que não seja "desligada" segura a memória.
+fn ligadas(todas: &[MaquinaVirtual]) -> Vec<&MaquinaVirtual> {
+    todas
+        .iter()
+        .filter(|m| m.estado != EstadoDaMaquina::Desligada)
+        .collect()
+}
+
+fn cabe_na_memoria(
+    pedida: u32,
+    limite: u32,
+    outras: &[&MaquinaVirtual],
+) -> Result<(), ErroMaquina> {
+    let em_uso: u32 = outras.iter().map(|m| m.memoria_gb).sum();
+    if pedida + em_uso <= limite {
+        return Ok(());
+    }
+    Err(ErroMaquina::ForaDoLimite(format!(
+        "não há memória: as máquinas podem usar {limite} GB ao todo, {em_uso} GB já têm dono e esta pede {pedida} GB"
+    )))
+}
+
+/// O máximo de cada coisa, com 2 GB de memória e de disco para o servidor.
+/// Os discos crescem com o uso, então o que já foi prometido às outras
+/// máquinas e ainda não foi ocupado também conta.
+fn limites(s: &Servidor, todas: &[MaquinaVirtual]) -> LimitesDasMaquinas {
+    let prometido: u64 = todas
+        .iter()
+        .map(|m| (u64::from(m.disco_gb) * GB).saturating_sub(m.disco_ocupado))
+        .sum();
+    let disco = s.disco_livre.saturating_sub(prometido + RESERVA) / GB;
+    LimitesDasMaquinas {
+        memoria_gb: (s.memoria.saturating_sub(RESERVA) / GB) as u32,
+        processadores: s.processadores,
+        disco_minimo_gb: DISCO_MINIMO_GB,
+        disco_gb: disco as u32,
+    }
+}
+
+fn conferir_tamanhos(p: &NovaMaquina, l: &LimitesDasMaquinas) -> Result<(), ErroMaquina> {
+    let fora = |t: String| Err(ErroMaquina::ForaDoLimite(t));
+    if !(1..=l.memoria_gb).contains(&p.memoria_gb) {
+        return fora(format!("a memória pode ir de 1 a {} GB", l.memoria_gb));
+    }
+    if !(1..=l.processadores).contains(&p.processadores) {
+        return fora(format!(
+            "os processadores podem ir de 1 a {}",
+            l.processadores
+        ));
+    }
+    if l.disco_gb < DISCO_MINIMO_GB {
+        return fora(format!(
+            "não há disco: uma máquina pede pelo menos {DISCO_MINIMO_GB} GB, e só {} GB podem ser usados",
+            l.disco_gb
+        ));
+    }
+    if !(DISCO_MINIMO_GB..=l.disco_gb).contains(&p.disco_gb) {
+        return fora(format!(
+            "o disco pode ir de {DISCO_MINIMO_GB} a {} GB",
+            l.disco_gb
+        ));
+    }
+    Ok(())
+}
+
+/// Os caminhos vêm da configuração do Bunker, não da página; mesmo assim, um
+/// `'` ou `<` neles não pode virar outra coisa no XML.
+fn escapar(texto: &str) -> String {
+    texto
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('\'', "&apos;")
+        .replace('"', "&quot;")
+}
+
+/// O XML da máquina. Função pura: do dono só entram um nome já conferido e
+/// números.
+fn descrever(nome: &Nome, p: &NovaMaquina, sistema: &str, disco: &Path, iso: &Path) -> String {
+    let (disco, iso) = (
+        escapar(&disco.to_string_lossy()),
+        escapar(&iso.to_string_lossy()),
+    );
+    format!(
+        "<domain type='kvm'>
+  <name>{nome}</name>
+  <title>{sistema}</title>
+  <description>{disco_gb} GB de disco. Criada pelo Bunker: mude por ele.</description>
+  <memory unit='KiB'>{memoria}</memory>
+  <vcpu>{processadores}</vcpu>
+  <os><type arch='x86_64' machine='q35'>hvm</type></os>
+  <features><acpi/><apic/></features>
+  <cpu mode='host-passthrough'/>
+  <clock offset='utc'/>
+  <on_crash>destroy</on_crash>
+  <devices>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2' discard='unmap'/>
+      <source file='{disco}'/>
+      <target dev='vda' bus='virtio'/>
+      <boot order='1'/>
+    </disk>
+    <disk type='file' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <source file='{iso}' startupPolicy='optional'/>
+      <target dev='sda' bus='sata'/>
+      <readonly/>
+      <boot order='2'/>
+    </disk>
+    <interface type='network'>
+      <source network='{rede}'/>
+      <model type='virtio'/>
+      <port isolated='yes'/>
+    </interface>
+    <channel type='unix'><target type='virtio' name='org.qemu.guest_agent.0'/></channel>
+    <input type='tablet' bus='usb'/>
+    <graphics type='vnc'><listen type='socket'/></graphics>
+    <video><model type='virtio'/></video>
+    <rng model='virtio'><backend model='random'>/dev/urandom</backend></rng>
+  </devices>
+</domain>
+",
+        nome = nome.no_libvirt(),
+        sistema = escapar(sistema),
+        disco_gb = p.disco_gb,
+        memoria = u64::from(p.memoria_gb) * (GB / 1024),
+        processadores = p.processadores,
+        rede = super::REDE,
+    )
+}
+
+fn entre<'a>(texto: &'a str, inicio: &str, fim: &str) -> Option<&'a str> {
+    let resto = &texto[texto.find(inicio)? + inicio.len()..];
+    Some(&resto[..resto.find(fim)?])
+}
+
+/// O texto de `<marca …>texto</marca>`, com ou sem atributos.
+fn conteudo<'a>(xml: &'a str, marca: &str) -> Option<&'a str> {
+    entre(xml, &format!("<{marca}"), &format!("</{marca}>"))?
+        .split_once('>')
+        .map(|(_, t)| t.trim())
+}
+
+/// O libvirt devolve sempre em KiB. Arredonda para cima, para a conta da
+/// memória nunca ficar menor que a verdade.
+fn memoria_em_gb(xml: &str) -> u32 {
+    conteudo(xml, "memory")
+        .and_then(|m| m.parse::<u64>().ok())
+        .map_or(0, |kib| (kib * 1024).div_ceil(GB) as u32)
+}
+
+/// Lê `virsh domstats --state`: um bloco por máquina, com `state.state=N`.
+fn estados(texto: &str) -> BTreeMap<String, EstadoDaMaquina> {
+    let mut lidos = BTreeMap::new();
+    let mut atual = None;
+    for linha in texto.lines().map(str::trim) {
+        if let Some(nome) = linha.strip_prefix("Domain: '") {
+            atual = Some(nome.trim_end_matches('\'').to_string());
+        } else if let (Some(nome), Some(n)) = (&atual, linha.strip_prefix("state.state=")) {
+            // Os números são de virDomainState, na documentação do libvirt.
+            let estado = match n {
+                "1" | "2" => EstadoDaMaquina::Ligada,
+                "3" | "7" => EstadoDaMaquina::Pausada,
+                "4" => EstadoDaMaquina::Desligando,
+                "5" | "6" => EstadoDaMaquina::Desligada,
+                _ => EstadoDaMaquina::Desconhecido,
+            };
+            lidos.insert(nome.clone(), estado);
+        }
+    }
+    lidos
+}
+
+/// O que o disco ocupa de verdade, não o tamanho que ele pode chegar a ter.
+fn ocupado(disco: &Path) -> u64 {
+    std::fs::metadata(disco).map_or(0, |m| m.blocks() * 512)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn nome_que_viraria_caminho_opcao_ou_xml_e_recusado() {
+        for bom in ["a", "debian-13", "x2"] {
+            assert!(Nome::novo(bom).is_ok(), "{bom}");
+        }
+        let longo = "a".repeat(31);
+        for ruim in [
+            "", "-a", "--all", "1a", "A", "ç", "a b", "a/b", "..", "a.b", "a_b", "a'b", "a<b",
+            "a&b", "a\n", "a\0", &longo,
+        ] {
+            assert_eq!(Nome::novo(ruim), Err(ErroMaquina::NomeInvalido), "{ruim:?}");
+        }
+    }
+
+    #[test]
+    fn o_xml_tem_o_isolamento_e_nao_deixa_texto_escapar() {
+        let pedido = NovaMaquina {
+            nome: "teste".into(),
+            sistema: "debian".into(),
+            memoria_gb: 2,
+            processadores: 3,
+            disco_gb: 20,
+        };
+        let xml = descrever(
+            &Nome::novo("teste").unwrap(),
+            &pedido,
+            "Debian <13> & 'cia'",
+            Path::new("/d'ados/disco.qcow2"),
+            Path::new("/x/<iso>"),
+        );
+        assert!(xml.contains("<port isolated='yes'/>"));
+        assert!(xml.contains("<source network='bunker'/>"));
+        assert!(xml.contains("<listen type='socket'/>"), "VNC sem porta");
+        assert!(xml.contains("Debian &lt;13&gt; &amp; &apos;cia&apos;"));
+        assert!(xml.contains("file='/d&apos;ados/disco.qcow2'"));
+        assert!(xml.contains("file='/x/&lt;iso&gt;'"));
+        // O que se escreve é o que se lê de volta.
+        assert_eq!(memoria_em_gb(&xml), 2);
+        assert_eq!(conteudo(&xml, "vcpu"), Some("3"));
+        assert_eq!(entre(&xml, "<description>", " GB"), Some("20"));
+    }
+
+    #[test]
+    fn le_a_resposta_do_libvirt() {
+        let e = estados(
+            "Domain: 'bunker-a'\n  state.state=1\n  state.reason=1\n\nDomain: 'outra'\n  state.state=5\n\nDomain: 'bunker-b'\n  state.state=3\n",
+        );
+        assert_eq!(e["bunker-a"], EstadoDaMaquina::Ligada);
+        assert_eq!(e["outra"], EstadoDaMaquina::Desligada);
+        assert_eq!(e["bunker-b"], EstadoDaMaquina::Pausada);
+        assert_eq!(
+            conteudo("<vcpu placement='static'>4</vcpu>", "vcpu"),
+            Some("4")
+        );
+        assert_eq!(memoria_em_gb("<memory unit='KiB'>1048577</memory>"), 2);
+    }
+}

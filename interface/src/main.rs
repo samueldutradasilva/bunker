@@ -11,6 +11,7 @@ mod blocos;
 mod instalar;
 mod log;
 mod maquinas;
+mod virtuais;
 
 use api::Falha;
 use blocos::{Arrumar, Medida};
