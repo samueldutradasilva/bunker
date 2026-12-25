@@ -165,3 +165,37 @@ Evitar:
 - https://github.com/cloud-hypervisor/cloud-hypervisor (README.md, docs/windows.md; clone de 2026-12-15)
 - https://github.com/firecracker-microvm/firecracker (README.md; clone de 2026-12-15)
 - https://registry.npmjs.org/@novnc/novnc (noVNC 1.7.0 de 28/04/2026, MPL-2.0; consultado em 2026-12-15)
+
+## Atualização 2026-12-24
+
+Feita ao abrir o marco 3. A recomendação (libvirt pelo `virsh`, VNC em socket Unix) continua. O que era leitura virou teste, com libvirt 10.0.0 e QEMU 8.2.2 do Ubuntu 24.04, sem KVM, num ambiente descartável.
+
+**A rede NAT do libvirt não isola a casa.** Ela impede que alguém de fora abra conexão com a máquina, mas a máquina abre conexão com qualquer endereço. No teste, um convidado iPXE pediu uma página a quatro lugares:
+
+| Situação | Internet | Aparelho da rede local | Tailscale | O próprio servidor |
+|---|---|---|---|---|
+| Rede NAT padrão | chega | chega | chega | chega |
+| Com filtro do libvirt (`nwfilter`), regras `all` | chega | chega | chega | chega |
+| Com tabela própria do nftables | chega | barrado | barrado | barrado |
+| Idem, com `FORWARD DROP`, como o Docker deixa | chega | barrado | barrado | barrado |
+| Idem, depois de reiniciar a rede do libvirt | chega | barrado | barrado | barrado |
+
+O `nwfilter` com regras `all` não teve efeito aqui. A hipótese é a falta do `br_netfilter`, não confirmada. Não vale depender dele.
+
+**Docker e libvirt no mesmo servidor.** O Docker põe `DROP` como padrão no encaminhamento. Com o firewall do libvirt em `iptables`, as regras dele entram na mesma tabela e funcionam. Com `nftables`, padrão em versões novas, ficam noutra tabela e as máquinas perdem a internet. A saída documentada é `firewall_backend = "iptables"` em `/etc/libvirt/network.conf`.
+
+**Tela.** Com `<listen type='socket'/>`, o QEMU cria o socket numa pasta que só o usuário dele e o grupo `kvm` abrem, e responde `RFB 003.008`. Nenhuma porta fica aberta.
+
+**ISO do Windows.** A página da Microsoft gera um link que vence em 24 horas. Não dá para pô-lo numa lista fixa.
+
+**ISO de Linux.** Ubuntu 26.04.1 e Debian 13.6 publicam o arquivo de conferência ao lado da ISO. O nome muda a cada versão pontual, então a lista precisa de revisão.
+
+Não testado: KVM de verdade, AppArmor com socket de VNC, instalação completa de um sistema e o libvirt mais novo do Ubuntu 26.04.
+
+Fontes, consultadas em 2026-12-24:
+- https://libvirt.org/formatnwfilter.html
+- https://fedoraproject.org/wiki/Changes/LibvirtVirtualNetworkNFTables
+- https://docs.docker.com/engine/network/packet-filtering-firewalls/
+- https://www.microsoft.com/en-us/software-download/windows11arm64 (texto do prazo dos links)
+- https://releases.ubuntu.com/26.04/
+- https://www.debian.org/download
