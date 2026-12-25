@@ -52,7 +52,7 @@ if [[ -d /run/systemd/system ]]; then
   systemctl start bunker-isolamento.service
   systemctl enable --now bunker-isolamento.timer
   # O libvirt só descobre um gancho novo ao ligar. As máquinas ligadas continuam.
-  if [[ $religar == sim ]]; then systemctl try-restart libvirtd.service virtnetworkd.service; fi
+  if [[ $religar == sim ]]; then systemctl restart libvirtd.service; fi
 fi
 
 echo "== Rede $REDE"
