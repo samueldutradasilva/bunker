@@ -64,11 +64,12 @@ def conferir(s):
     if not achou:
         sys.exit(f"nenhum endereço de {s['id']} responde")
     arquivo = s["enderecos"][0].rsplit("/", 1)[1]
-    modelo = re.escape(arquivo).replace(re.escape(s["versao"]), r"[\d.]+")
-    nomes = [n for n in somas_assinadas(atual, chaves, fim) if re.fullmatch(modelo, n)]
-    numeros = lambda n: [int(p) for p in re.findall(r"\d+", n)]
-    if nomes and numeros(max(nomes, key=numeros)) > numeros(arquivo):
-        print(f"::warning::há versão nova de {s['id']}: {max(nomes, key=numeros)}")
+    antes, depois = (re.escape(p) for p in arquivo.split(s["versao"]))
+    achados = (re.fullmatch(rf"{antes}([\d.]+){depois}", n) for n in somas_assinadas(atual, chaves, fim))
+    numeros = lambda versao: [int(p) for p in versao.split(".")]
+    nova = max((m[1] for m in achados if m), key=numeros, default=s["versao"])
+    if numeros(nova) > numeros(s["versao"]):
+        print(f"::warning::há versão nova de {s['id']}: {nova}")
 
 
 for sistema in tomllib.loads((RAIZ / "catalogo/sistemas.toml").read_text())["sistema"]:
