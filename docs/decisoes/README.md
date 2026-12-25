@@ -18,4 +18,5 @@
 | 0014 | Interface montada com `wasm-bindgen`, sem o Trunk | agente | 2026-12-23 | proposta | — |
 | 0015 | API local num socket Unix, para o root e o grupo `bunker-dono` | usuário, por proposta do agente | 2026-12-23 | aceita | — |
 | 0016 | Instalar e atualizar pela interface rodam no servidor; permissão nova na atualização pede confirmação | agente | 2026-12-24 | aceita | — |
-| 0017 | O log na interface é buscado a cada 2 s, sem conexão aberta | agente | 2026-12-24 | proposta | — |
+| 0017 | O log na interface é buscado a cada 2 s, sem conexão aberta | agente | 2026-12-24 | aceita | — |
+| 0018 | Remover pela interface mantém os dados; apagar exige o nome do app, conferido no servidor | usuário, por proposta do agente | 2026-12-24 | aceita | — |

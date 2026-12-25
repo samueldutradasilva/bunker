@@ -173,6 +173,35 @@ def main():
             expect(casa).not_to_contain_text("2026.1.0")
             expect(casa.get_by_role("button", name="Atualizar home-assistant")).to_have_count(0)
 
+            # Remover: os dados ficam, a menos que o dono escreva o nome.
+            app.get_by_role("button", name="Remover escuta").click()
+            caixa = app.get_by_role("form", name="Remover escuta?")
+            caixa.get_by_role("checkbox", name="Apagar também os dados").check()
+            apagar = caixa.get_by_role("button", name="Remover e apagar os dados")
+            expect(apagar).to_be_disabled()
+            nome = caixa.get_by_label("Para confirmar, escreva escuta")
+            nome.fill("vaultwarden")
+            expect(apagar).to_be_disabled()
+            nome.press("Enter")
+            expect(app).to_contain_text("Rodando")
+            nome.fill("escuta")
+            expect(apagar).to_be_enabled()
+            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            pagina.screenshot(path=SAIDA / "remover.png", full_page=True)
+            caixa.get_by_role("checkbox").uncheck()
+            # Com o Docker de mentira é rápido: anota se o aviso passou pela tela.
+            pagina.evaluate(
+                """() => new MutationObserver(() => {
+                    if (document.body.innerText.includes("Removendo…")) window.viuRemovendo = true
+                }).observe(document.body, {subtree: true, childList: true, characterData: true})"""
+            )
+            caixa.get_by_role("button", name="Remover", exact=True).click()
+            expect(app).to_have_count(0)
+            assert pagina.evaluate("window.viuRemovendo") is True, "não avisou que estava removendo"
+            # O catálogo, aberto antes, volta a oferecer o app.
+            expect(pagina.locator("[data-oferta=escuta]")).to_be_visible()
+            expect(cofre).to_contain_text("Rodando")
+
             # Recarregar mantém a sessão; sair vale também para a outra aba.
             outra = pagina.context.new_page()
             outra.set_viewport_size({"width": 1200, "height": 800})

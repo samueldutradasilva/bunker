@@ -250,6 +250,15 @@ impl Gerenciador {
         Ok(atual)
     }
 
+    /// Diz se dá para remover, sem mexer em nada.
+    pub async fn conferir_remocao(&self, id: &str) -> Result<(), ErroApp> {
+        self.do_catalogo(id)?;
+        if !self.instalados().await?.apps.contains_key(id) {
+            return Err(ErroApp::NaoInstalado(id.into()));
+        }
+        Ok(())
+    }
+
     /// O que a versão do catálogo pede e o dono ainda não permitiu.
     pub fn permissoes_novas(&self, id: &str, app: &AppInstalado) -> Vec<Permissao> {
         match self.catalogo.obter(id) {
