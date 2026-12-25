@@ -45,8 +45,11 @@ def entrar_e_desligar(i, nome, minutos):
     dominio = f"bunker-{nome}"
     fim = time.time() + minutos * 60
     while time.time() < fim:
+        # Volta ao começo, esteja pedindo usuário, senha ou comando.
+        subprocess.run(["virsh", "-q", "send-key", dominio, "KEY_LEFTCTRL", "KEY_C"], capture_output=True)
+        time.sleep(4)
         for texto, espera in [
-            (f"\n{USUARIO}\n", 3),
+            (f"{USUARIO}\n", 3),
             (f"{SENHA_DA_MAQUINA}\n", 6),
             ("sudo poweroff\n", 3),
             (f"{SENHA_DA_MAQUINA}\n", 15),
@@ -71,6 +74,9 @@ def olhar_o_disco(nome):
         time.sleep(2)
         rodar("mount", "-o", "ro,noload", "/dev/nbd0p1", str(pasta))
         ler = lambda c: (pasta / c).read_text()
+        for c in ("etc/default/keyboard", "etc/default/locale", "etc/locale.conf", "etc/vconsole.conf", "etc/locale.gen", "var/log/cloud-init-output.log"):
+            print(f"--- {c}", *[l for l in (ler(c).splitlines() if (pasta / c).exists() else ["(não há)"]) if not l.startswith("#")][-40:], sep="\n")
+        print(subprocess.run(f"grep -E 'WARN|ERROR|Traceback|keyboard|locale' {pasta}/var/log/cloud-init.log | tail -30; ls {pasta}/var/lib/dpkg/info | grep -E '^(console-setup|keyboard-conf|locales|kbd)[^/]*list'", shell=True, capture_output=True, text=True).stdout, flush=True)
         conferir("nome da máquina", ler("etc/hostname").strip(), nome)
         locale = pasta / "etc/locale.conf"
         texto = locale.read_text() if locale.exists() else ler("etc/default/locale")
@@ -126,9 +132,15 @@ def main():
     conferir("a tela sabe o teclado", i.maquina("casa")["teclado"], "abnt2")
     conferir("chegou à rede", pegou_endereco("casa"), True)
     if janelas:
-        return ver_as_janelas("bunker-casa")
+        ver_as_janelas("bunker-casa")
+        i.agir("casa", "forcar")
+        return olhar_o_disco("casa")
 
-    conferir("entrou com a senha escolhida e desligou com sudo", entrar_e_desligar(i, "casa", 8), True)
+    entrou = entrar_e_desligar(i, "casa", 5)
+    if not entrou:
+        i.agir("casa", "forcar")
+        olhar_o_disco("casa")
+    conferir("entrou com a senha escolhida e desligou com sudo", entrou, True)
     print(f"    usada em {time.time() - inicio:.0f} s")
     olhar_o_disco("casa")
     i.agir("casa", "ligar")
