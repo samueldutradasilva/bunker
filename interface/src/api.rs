@@ -2,6 +2,7 @@
 
 use bunker_core::api::{
     AppDoCatalogo, AppInstalado, Entrada, Erro, Logs, Maquinas, Operacao, Recursos, Remocao,
+    SistemaDisponivel,
 };
 use bunker_core::manifesto::Permissao;
 use bunker_core::painel::Painel;
@@ -59,6 +60,16 @@ pub async fn apps() -> Result<Vec<AppInstalado>, Falha> {
 
 pub async fn maquinas() -> Result<Maquinas, Falha> {
     ler(Request::get("/api/maquinas").send().await).await
+}
+
+pub async fn sistemas() -> Result<Vec<SistemaDisponivel>, Falha> {
+    ler(Request::get("/api/sistemas").send().await).await
+}
+
+/// `baixar` ou `apagar`. Baixar volta assim que começa.
+pub async fn agir_no_sistema(id: &str, acao: &str) -> Result<(), Falha> {
+    let pedido = Request::post(&format!("/api/sistemas/{id}/{acao}"));
+    conferir(pedido.send().await).await.map(|_| ())
 }
 
 pub async fn operacoes() -> Result<Vec<Operacao>, Falha> {

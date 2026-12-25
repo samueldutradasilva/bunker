@@ -9,5 +9,6 @@ pub mod catalogo;
 pub mod endereco;
 pub mod manifesto;
 pub mod painel;
+pub mod sistemas;
 pub mod soquete;
 pub mod validacao;

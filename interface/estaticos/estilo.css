@@ -29,7 +29,7 @@ ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; grid-
 .bloco { min-width: 0; }
 .largo { grid-column: 1 / -1; }
 .numero { font-size: 1.75rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
-meter { width: 100%; height: 0.75rem; }
+meter, progress { width: 100%; height: 0.75rem; accent-color: var(--cor); }
 .arrumar { background: var(--folha); border: 1px solid var(--linha); border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem; }
 .arrumar ul { display: block; }
 .arrumar li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.35rem 0; }

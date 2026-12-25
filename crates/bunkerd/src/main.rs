@@ -1,5 +1,6 @@
 use bunker_core::catalogo::Catalogo;
 use bunker_core::endereco::EnderecoLocal;
+use bunker_core::sistemas::ARQUIVO_SISTEMAS;
 use bunker_core::soquete::SOQUETE_PADRAO;
 use bunkerd::web::{self, acesso};
 use clap::{Parser, Subcommand};
@@ -103,6 +104,16 @@ async fn main() -> ExitCode {
     }
     tracing::info!("catálogo com {} apps", catalogo.apps().count());
 
+    // Lista ruim só tira os sistemas da tela; os apps seguem.
+    let arquivo = opcoes.catalogo.join(ARQUIVO_SISTEMAS);
+    let sistemas = std::fs::read_to_string(&arquivo)
+        .map_err(|e| e.to_string())
+        .and_then(|t| bunker_core::sistemas::ler(&t))
+        .unwrap_or_else(|e| {
+            tracing::error!("sem a lista de sistemas ({}): {e}", arquivo.display());
+            Vec::new()
+        });
+
     let acesso = Arc::new(acesso::Acesso::new(&opcoes.dados));
     let estado = bunkerd::Estado {
         gerenciador: Arc::new(bunkerd::apps::Gerenciador::new(
@@ -113,6 +124,11 @@ async fn main() -> ExitCode {
         maquinas: Arc::new(bunkerd::maquinas::Maquinas::new(Arc::new(
             bunkerd::apps::executor::ExecutorReal,
         ))),
+        sistemas: Arc::new(bunkerd::maquinas::sistemas::Sistemas::new(
+            sistemas,
+            &opcoes.dados,
+            Arc::new(bunkerd::apps::executor::ExecutorReal),
+        )),
     };
     let resultado = async {
         let listener =

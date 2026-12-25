@@ -13,7 +13,8 @@ use bunkerd::apps::docker::{
     InfoConteiner, LeitorFalso,
     SituacaoDoConteiner::{self, *},
 };
-use bunkerd::apps::executor::ExecutorFalso;
+use bunkerd::apps::executor::{Comando, Executor, ExecutorFalso, Futuro, Saida};
+use bunkerd::maquinas::sistemas::Sistemas;
 use bunkerd::web::{self, acesso};
 use std::path::Path;
 use std::sync::Arc;
@@ -36,6 +37,59 @@ fn catalogo_sem_dono(raiz: &Path, dados: &Path) -> std::path::PathBuf {
         }
     }
     copia
+}
+
+/// Um `curl` que só faz o arquivo crescer, com zeros. A primeira vez de cada
+/// sistema cai no meio.
+#[derive(Default)]
+struct CurlDeMentira(std::sync::Mutex<Vec<String>>);
+
+const TAMANHO_DO_SISTEMA: u64 = 64 << 20;
+
+impl Executor for CurlDeMentira {
+    fn executar(&self, c: Comando) -> Futuro<'_, std::io::Result<Saida>> {
+        let destino = c.args[c.args.iter().position(|a| a == "--output").unwrap() + 1].clone();
+        let mut vistos = self.0.lock().unwrap();
+        let primeira = !vistos.contains(&destino);
+        vistos.push(destino.clone());
+        let tentativas = vistos.iter().filter(|d| **d == destino).count();
+        Box::pin(async move {
+            let cai = destino.contains("debian") && tentativas <= 2;
+            let arquivo = std::fs::File::options()
+                .create(true)
+                .append(true)
+                .open(destino)?;
+            let ate = if cai { 3 } else { 10 };
+            for parte in 1..=ate {
+                if !cai || primeira {
+                    let novo = TAMANHO_DO_SISTEMA * parte / 10;
+                    arquivo.set_len(novo.max(arquivo.metadata()?.len()))?;
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                }
+            }
+            Ok(Saida {
+                sucesso: !cai,
+                stdout: String::new(),
+                stderr: "curl: (6) Could not resolve host: <b>exemplo</b>".into(),
+            })
+        })
+    }
+}
+
+fn sistemas_de_mentira(dados: &Path) -> Sistemas {
+    let zeros = vec![0; TAMANHO_DO_SISTEMA as usize];
+    let soma: String = <sha2::Sha256 as sha2::Digest>::digest(&zeros)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut lista =
+        bunker_core::sistemas::ler(include_str!("../../../catalogo/sistemas.toml")).unwrap();
+    for s in &mut lista {
+        s.tamanho = TAMANHO_DO_SISTEMA;
+        s.sha256 = soma.clone();
+        s.enderecos.truncate(1);
+    }
+    Sistemas::new(lista, dados, Arc::new(CurlDeMentira::default()))
 }
 
 #[tokio::main]
@@ -152,6 +206,7 @@ async fn main() {
         bunkerd::Estado {
             gerenciador: Arc::new(gerenciador),
             maquinas: Arc::new(maquinas),
+            sistemas: Arc::new(sistemas_de_mentira(dados.path())),
         },
         Arc::new(acesso::Acesso::new(dados.path())),
         web::Arquivos::carregar(&raiz.join("interface/dist"))

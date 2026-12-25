@@ -1,6 +1,6 @@
 # 0021: A rede das máquinas só liga com a regra, e a regra é reposta a cada minuto
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 20, 2026-12-25)
 - Data: 2026-12-24
 - Decidido por: agente
 - Relaciona: [0019](0019-rede-das-maquinas.md), [0010](0010-servico-dono-dos-dados-e-segredos.md)

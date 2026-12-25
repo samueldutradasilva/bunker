@@ -77,7 +77,28 @@ def main():
             pagina.screenshot(path=SAIDA / "maquinas.png", full_page=True)
             maquinas.get_by_role("button", name="Conferir de novo").click()
             expect(maquinas).to_contain_text("O servidor está pronto")
-            expect(maquinas.get_by_role("button")).to_have_count(0)
+            expect(maquinas.get_by_role("button", name="Conferir de novo")).to_have_count(0)
+
+            # Sistemas: baixa com progresso; o que caiu diz por quê e continua.
+            ubuntu = maquinas.locator("[data-sistema=ubuntu]")
+            debian = maquinas.locator("[data-sistema=debian]")
+            ubuntu.get_by_role("button", name="Baixar Ubuntu Server").click()
+            expect(ubuntu.get_by_role("progressbar")).to_be_visible()
+            pagina.screenshot(path=SAIDA / "sistemas.png", full_page=True)
+            debian.get_by_role("button", name="Baixar Debian").click()
+            expect(maquinas.get_by_role("alert")).to_contain_text("espere ele terminar")
+            expect(ubuntu).to_contain_text("Pronto para usar", timeout=60_000)
+            debian.get_by_role("button", name="Baixar Debian").click()
+            expect(debian).to_contain_text("O download falhou.")
+            expect(debian).to_contain_text("<b>exemplo</b>")
+            assert debian.locator("pre b").count() == 0
+            assert pagina.evaluate("document.documentElement.scrollWidth <= innerWidth"), "sobra na largura"
+            pagina.screenshot(path=SAIDA / "sistemas-falhou.png", full_page=True)
+            debian.get_by_role("button", name="Tentar de novo Debian").click()
+            debian.get_by_role("button", name="Cancelar Debian").click()
+            expect(debian.get_by_role("button", name="Baixar Debian")).to_be_visible()
+            ubuntu.get_by_role("button", name="Apagar Ubuntu Server").click()
+            expect(ubuntu.get_by_role("button", name="Baixar Ubuntu Server")).to_be_visible()
 
             # Arrumar: tirar, subir, desfazer. O aviso de problema não sai nunca.
             blocos = lambda: pagina.locator(".bloco h2").all_inner_texts()

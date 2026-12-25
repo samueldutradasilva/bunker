@@ -26,7 +26,7 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 echo "== Conferindo o que a VM precisa ter"
-for prog in docker tailscale systemctl; do
+for prog in docker tailscale systemctl curl; do
   command -v "$prog" >/dev/null || { echo "Falta $prog. Rode antes: sudo bash scripts/preparar-vm.sh" >&2; exit 1; }
 done
 id "$USUARIO_CI" >/dev/null 2>&1 || { echo "Falta o usuário $USUARIO_CI (scripts/preparar-vm.sh)." >&2; exit 1; }

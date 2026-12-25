@@ -1,5 +1,7 @@
 # Catálogo
 
+`sistemas.toml` lista os sistemas para máquinas virtuais. O resto são apps.
+
 Uma pasta por app, com o mesmo nome do `id`. Cada pasta tem:
 
 - `bunker.toml`: metadados

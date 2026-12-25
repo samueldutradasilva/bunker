@@ -1,0 +1,30 @@
+# Sistemas que o Bunker sabe baixar para as máquinas virtuais.
+#
+# O SHA-256 e o tamanho vêm do site oficial. scripts/conferir-sistemas.py os
+# confere contra a lista assinada pela distribuição; o CI o roda quando este
+# arquivo muda e uma vez por semana.
+#
+# "enderecos" vai na ordem de tentar: quando sai uma versão nova, a distribuição
+# muda a antiga para o arquivo morto.
+
+[[sistema]]
+id = "ubuntu"
+nome = "Ubuntu Server"
+versao = "26.04.1"
+tamanho = 2927861760
+sha256 = "cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927"
+enderecos = [
+  "https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso",
+  "https://old-releases.ubuntu.com/releases/26.04.1/ubuntu-26.04.1-live-server-amd64.iso",
+]
+
+[[sistema]]
+id = "debian"
+nome = "Debian"
+versao = "13.8.0"
+tamanho = 794820608
+sha256 = "3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e"
+enderecos = [
+  "https://cdimage.debian.org/debian-cd/13.8.0/amd64/iso-cd/debian-13.8.0-amd64-netinst.iso",
+  "https://cdimage.debian.org/cdimage/archive/13.8.0/amd64/iso-cd/debian-13.8.0-amd64-netinst.iso",
+]

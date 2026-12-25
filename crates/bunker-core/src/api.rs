@@ -156,6 +156,28 @@ pub struct Maquinas {
     pub faltas: Vec<FaltaParaMaquinas>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SituacaoDoSistema {
+    PorBaixar,
+    Baixando { bytes: u64 },
+    Conferindo,
+    Pronto,
+    Falhou { motivo: String },
+}
+
+/// Um sistema da lista das máquinas (`GET /api/sistemas`). Tamanhos em bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SistemaDisponivel {
+    pub id: String,
+    pub nome: String,
+    pub versao: String,
+    pub tamanho: u64,
+    /// O que já está no disco: inteiro, um pedaço ou uma versão antiga.
+    pub ocupado: u64,
+    pub situacao: SituacaoDoSistema,
+}
+
 /// Corpo de `POST /api/entrar`, da interface web. Sem `Debug`, para a senha
 /// não ir parar num log por engano.
 #[derive(Clone, Serialize, Deserialize)]

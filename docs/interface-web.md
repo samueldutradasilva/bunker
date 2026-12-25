@@ -31,6 +31,8 @@ Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede d
 
 "Remover" para o app e mantém os dados: ao instalar de novo, ele volta com eles. Para apagar os dados junto, marque a opção e escreva o nome do app. Não tem volta.
 
-"Máquinas virtuais" diz se o servidor pode ter máquinas e, se não, o que falta. Criar máquinas ainda não dá. No terminal, `bunker maquinas` mostra o mesmo.
+"Máquinas virtuais" diz se o servidor pode ter máquinas e, se não, o que falta. No terminal, `bunker maquinas` mostra o mesmo.
+
+Com o servidor pronto, o bloco lista os sistemas: Ubuntu Server e Debian. "Baixar" traz o arquivo do site oficial e confere se é igual ao publicado. Dá para fechar a página. "Cancelar" e "Apagar" liberam o espaço. Criar a máquina ainda não dá.
 
 Ver segredos, e apagar os dados de um app que já foi removido, continuam só na linha de comando.
