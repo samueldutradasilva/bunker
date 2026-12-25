@@ -106,6 +106,25 @@ async fn main() {
     };
     definir("vaultwarden", Rodando);
     definir("home-assistant", Reiniciando);
+    // Na primeira conferência falta a rede das máquinas; depois, nada.
+    let executor_das_maquinas = Arc::new(ExecutorFalso::default());
+    let quem_responde = executor_das_maquinas.clone();
+    tokio::spawn(async move {
+        while !quem_responde
+            .historico()
+            .iter()
+            .any(|l| l.contains("net-dumpxml"))
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        quem_responde.responder("net-list", "bunker\n");
+        quem_responde.responder("net-dumpxml", "<bridge name='bunker0' stp='on'/>");
+    });
+    let maquinas =
+        bunkerd::maquinas::Maquinas::new(executor_das_maquinas.clone()).com_sinais_em(dados.path());
+    for sinal in ["selo", "kvm"] {
+        std::fs::write(dados.path().join(sinal), "").unwrap();
+    }
     // O Docker de mentira obedece aos comandos que o Bunker roda.
     tokio::spawn(async move {
         let mut lidos = executor.historico().len();
@@ -132,6 +151,7 @@ async fn main() {
     let rotas = web::rotas_web(
         bunkerd::Estado {
             gerenciador: Arc::new(gerenciador),
+            maquinas: Arc::new(maquinas),
         },
         Arc::new(acesso::Acesso::new(dados.path())),
         web::Arquivos::carregar(&raiz.join("interface/dist"))

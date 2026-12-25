@@ -85,6 +85,7 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         .route("/apps/{id}/parar", post(crate::parar))
         .route("/apps/{id}/reiniciar", post(crate::reiniciar))
         .route("/catalogo", get(crate::catalogo))
+        .route("/maquinas", get(crate::maquinas_virtuais))
         .route("/apps/{id}/logs", get(logs))
         .with_state(estado.clone())
         .merge(operacoes::rotas(Operacoes::new(estado)))

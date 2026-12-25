@@ -1,0 +1,6 @@
+#!/bin/sh
+# O libvirt chama este arquivo antes de ligar qualquer rede. Se ele falha, a
+# rede não liga. Assim a rede "bunker" nunca sobe sem a regra de isolamento,
+# nem quando o servidor reinicia (decisão 0021).
+[ "$1 $2 $3" = "bunker start begin" ] || exit 0
+exec /usr/sbin/nft -f /usr/local/share/bunker/maquinas/isolamento.nft

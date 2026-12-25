@@ -49,6 +49,9 @@ fn bancada_com(catalogo: Arc<Catalogo>) -> Bancada {
     Bancada {
         estado: bunkerd::Estado {
             gerenciador: Arc::new(gerenciador),
+            maquinas: Arc::new(
+                bunkerd::maquinas::Maquinas::new(executor.clone()).com_sinais_em(dados.path()),
+            ),
         },
         executor,
         docker,

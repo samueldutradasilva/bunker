@@ -38,6 +38,18 @@ pub struct Cliente {
     http: reqwest::Client,
 }
 
+pub fn formatar_maquinas(m: &api::Maquinas) -> String {
+    if m.faltas.is_empty() {
+        return "Este servidor está pronto para máquinas virtuais.\n".into();
+    }
+    let faltas: String = m
+        .faltas
+        .iter()
+        .map(|f| format!("- {}\n", f.texto()))
+        .collect();
+    format!("Este servidor ainda não pode ter máquinas virtuais:\n{faltas}")
+}
+
 impl Cliente {
     pub fn new(soquete: impl Into<PathBuf>) -> Self {
         let soquete = soquete.into();
@@ -61,6 +73,10 @@ impl Cliente {
 
     pub async fn instalados(&self) -> Result<Vec<api::AppInstalado>, ErroCliente> {
         self.pedir(reqwest::Method::GET, "/apps").await
+    }
+
+    pub async fn maquinas(&self) -> Result<api::Maquinas, ErroCliente> {
+        self.pedir(reqwest::Method::GET, "/maquinas").await
     }
 
     pub async fn instalar(&self, id: &str) -> Result<api::AppInstalado, ErroCliente> {

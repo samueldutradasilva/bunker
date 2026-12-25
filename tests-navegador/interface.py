@@ -69,20 +69,30 @@ def main():
             for nome in ["Processador", "Memória", "Disco"]:
                 expect(pagina.get_by_role("region", name=nome).locator(".numero")).to_contain_text("%")
 
+            # Máquinas: diz o que falta e, depois de arrumado, que está pronto.
+            maquinas = pagina.get_by_role("region", name="Máquinas virtuais")
+            expect(maquinas).to_contain_text("A rede isolada das máquinas não está de pé")
+            assert maquinas.locator("li").count() == 1
+            maquinas.scroll_into_view_if_needed()
+            pagina.screenshot(path=SAIDA / "maquinas.png", full_page=True)
+            maquinas.get_by_role("button", name="Conferir de novo").click()
+            expect(maquinas).to_contain_text("O servidor está pronto")
+            expect(maquinas.get_by_role("button")).to_have_count(0)
+
             # Arrumar: tirar, subir, desfazer. O aviso de problema não sai nunca.
             blocos = lambda: pagina.locator(".bloco h2").all_inner_texts()
-            assert blocos() == ["Processador", "Memória", "Disco", "Apps instalados"]
+            assert blocos() == ["Processador", "Memória", "Disco", "Apps instalados", "Máquinas virtuais"]
             pagina.get_by_role("button", name="Arrumar painel").click()
             # A busca de cada 5 s não pode fechar o que o dono abriu.
             pagina.wait_for_timeout(6_000)
             expect(pagina.get_by_role("region", name="Arrumar painel")).to_be_visible()
-            for nome in ["Processador", "Memória", "Disco", "Apps instalados"]:
+            for nome in ["Processador", "Memória", "Disco", "Apps instalados", "Máquinas virtuais"]:
                 pagina.get_by_role("checkbox", name=nome).click()
                 expect(pagina.get_by_role("region", name=nome)).to_have_count(0)
             expect(pagina.get_by_role("alert").filter(has_text="Com problema: home-assistant")).to_be_visible()
             expect(pagina.get_by_text("O painel está vazio")).to_be_visible()
             pagina.get_by_role("button", name="Voltar ao padrão").click()
-            expect(pagina.locator(".bloco")).to_have_count(4)
+            expect(pagina.locator(".bloco")).to_have_count(5)
             pagina.get_by_role("button", name="Subir Apps instalados").click()
             expect(pagina.locator(".bloco h2").nth(2)).to_have_text("Apps instalados")
             pagina.get_by_role("button", name="Largura de Disco").click()

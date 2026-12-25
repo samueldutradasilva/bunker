@@ -1,7 +1,7 @@
 //! Conversa com o `bunkerd`. Todo erro vira um texto pronto para a tela.
 
 use bunker_core::api::{
-    AppDoCatalogo, AppInstalado, Entrada, Erro, Logs, Operacao, Recursos, Remocao,
+    AppDoCatalogo, AppInstalado, Entrada, Erro, Logs, Maquinas, Operacao, Recursos, Remocao,
 };
 use bunker_core::manifesto::Permissao;
 use bunker_core::painel::Painel;
@@ -55,6 +55,10 @@ async fn ler<T: serde::de::DeserializeOwned>(
 
 pub async fn apps() -> Result<Vec<AppInstalado>, Falha> {
     ler(Request::get("/api/apps").send().await).await
+}
+
+pub async fn maquinas() -> Result<Maquinas, Falha> {
+    ler(Request::get("/api/maquinas").send().await).await
 }
 
 pub async fn operacoes() -> Result<Vec<Operacao>, Falha> {

@@ -13,10 +13,17 @@ pub enum TipoDeBloco {
     Memoria,
     Disco,
     Apps,
+    Maquinas,
 }
 
 impl TipoDeBloco {
-    pub const TODOS: [Self; 4] = [Self::Processador, Self::Memoria, Self::Disco, Self::Apps];
+    pub const TODOS: [Self; 5] = [
+        Self::Processador,
+        Self::Memoria,
+        Self::Disco,
+        Self::Apps,
+        Self::Maquinas,
+    ];
 
     pub fn nome(self) -> &'static str {
         match self {
@@ -24,6 +31,7 @@ impl TipoDeBloco {
             Self::Memoria => "Memória",
             Self::Disco => "Disco",
             Self::Apps => "Apps instalados",
+            Self::Maquinas => "Máquinas virtuais",
         }
     }
 }
@@ -69,6 +77,10 @@ impl Painel {
         &self.blocos
     }
 
+    fn nasce_largo(tipo: TipoDeBloco) -> bool {
+        matches!(tipo, TipoDeBloco::Apps | TipoDeBloco::Maquinas)
+    }
+
     /// Mostra o bloco no fim, ou o esconde se já estiver no painel.
     pub fn alternar(&self, tipo: TipoDeBloco) -> Self {
         let mut blocos = self.blocos.clone();
@@ -78,7 +90,7 @@ impl Painel {
             }
             None => blocos.push(Bloco {
                 tipo,
-                largo: tipo == TipoDeBloco::Apps,
+                largo: Self::nasce_largo(tipo),
             }),
         }
         Self { blocos }
@@ -108,7 +120,7 @@ impl Default for Painel {
             blocos: TipoDeBloco::TODOS
                 .map(|tipo| Bloco {
                     tipo,
-                    largo: tipo == TipoDeBloco::Apps,
+                    largo: Self::nasce_largo(tipo),
                 })
                 .to_vec(),
         }
@@ -127,15 +139,18 @@ mod testes {
     #[test]
     fn sobe_esconde_mostra_e_alarga() {
         let p = Painel::default();
-        assert_eq!(tipos(&p), [Processador, Memoria, Disco, Apps]);
-        assert_eq!(tipos(&p.subir(Apps)), [Processador, Memoria, Apps, Disco]);
+        assert_eq!(tipos(&p), [Processador, Memoria, Disco, Apps, Maquinas]);
+        assert_eq!(
+            tipos(&p.subir(Apps)),
+            [Processador, Memoria, Apps, Disco, Maquinas]
+        );
         assert_eq!(p.subir(Processador), p);
         let sem = p.alternar(Memoria);
-        assert_eq!(tipos(&sem), [Processador, Disco, Apps]);
+        assert_eq!(tipos(&sem), [Processador, Disco, Apps, Maquinas]);
         assert_eq!(sem.subir(Memoria), sem);
         assert_eq!(
             tipos(&sem.alternar(Memoria)),
-            [Processador, Disco, Apps, Memoria]
+            [Processador, Disco, Apps, Maquinas, Memoria]
         );
         assert!(p.alternar_largura(Disco).blocos()[2].largo);
     }

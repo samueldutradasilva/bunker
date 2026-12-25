@@ -1,6 +1,6 @@
 # 0020: O libvirt guarda e liga as máquinas; o Bunker só mexe nas que criou
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 19, 2026-12-24)
 - Data: 2026-12-24
 - Decidido por: agente
 - Relaciona: [0004](0004-compose-cli-e-libvirt.md), [0010](0010-servico-dono-dos-dados-e-segredos.md), [0016](0016-operacoes-longas-pela-interface.md)

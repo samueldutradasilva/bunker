@@ -20,5 +20,6 @@
 | 0016 | Instalar e atualizar pela interface rodam no servidor; permissão nova na atualização pede confirmação | agente | 2026-12-24 | aceita | — |
 | 0017 | O log na interface é buscado a cada 2 s, sem conexão aberta | agente | 2026-12-24 | aceita | — |
 | 0018 | Remover pela interface mantém os dados; apagar exige o nome do app, conferido no servidor | usuário, por proposta do agente | 2026-12-24 | aceita | — |
-| 0019 | Máquinas virtuais navegam, mas não alcançam a casa, por regra própria do nftables | usuário (o quê), agente (como) | 2026-12-24 | proposta | [conteineres-e-vms](../pesquisa/2026-12-15-conteineres-e-vms.md) |
-| 0020 | O libvirt guarda e liga as máquinas; o Bunker só mexe nas que criou | agente | 2026-12-24 | proposta | [conteineres-e-vms](../pesquisa/2026-12-15-conteineres-e-vms.md) |
+| 0019 | Máquinas virtuais navegam, mas não alcançam a casa, por regra própria do nftables | usuário (o quê), agente (como) | 2026-12-24 | aceita | [conteineres-e-vms](../pesquisa/2026-12-15-conteineres-e-vms.md) |
+| 0020 | O libvirt guarda e liga as máquinas; o Bunker só mexe nas que criou | agente | 2026-12-24 | aceita | [conteineres-e-vms](../pesquisa/2026-12-15-conteineres-e-vms.md) |
+| 0021 | A rede das máquinas só liga com a regra de isolamento, reposta a cada minuto | agente | 2026-12-24 | proposta | — |

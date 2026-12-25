@@ -10,6 +10,7 @@ mod api;
 mod blocos;
 mod instalar;
 mod log;
+mod maquinas;
 
 use api::Falha;
 use blocos::{Arrumar, Medida};
@@ -20,6 +21,7 @@ use instalar::{Andamento, Catalogo, Confirmar, Remover};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use log::{Log, TextoDoLog};
+use maquinas::Maquinas;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tela {
@@ -64,8 +66,11 @@ fn Interface() -> impl IntoView {
                     painel.set(p);
                 }
                 tela.set(Tela::Painel);
-                let sem_medidas = painel
-                    .with_untracked(|p| p.blocos().iter().all(|b| b.tipo == TipoDeBloco::Apps));
+                let sem_medidas = painel.with_untracked(|p| {
+                    p.blocos()
+                        .iter()
+                        .all(|b| matches!(b.tipo, TipoDeBloco::Apps | TipoDeBloco::Maquinas))
+                });
                 if !sem_medidas {
                     recursos.set(api::recursos().await.ok());
                 }
@@ -175,6 +180,7 @@ fn PainelDoServidor(
     let arrumando = RwSignal::new(false);
     let bloco = move |tipo| match tipo {
         TipoDeBloco::Apps => view! { <Apps apps operacoes mudou aviso /> }.into_any(),
+        TipoDeBloco::Maquinas => view! { <Maquinas tela /> }.into_any(),
         medida => view! { <Medida tipo=medida recursos /> }.into_any(),
     };
     view! {

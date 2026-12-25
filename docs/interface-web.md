@@ -31,4 +31,6 @@ Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede d
 
 "Remover" para o app e mantém os dados: ao instalar de novo, ele volta com eles. Para apagar os dados junto, marque a opção e escreva o nome do app. Não tem volta.
 
+"Máquinas virtuais" diz se o servidor pode ter máquinas e, se não, o que falta. Criar máquinas ainda não dá. No terminal, `bunker maquinas` mostra o mesmo.
+
 Ver segredos, e apagar os dados de um app que já foi removido, continuam só na linha de comando.

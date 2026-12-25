@@ -5,6 +5,7 @@
 //! portas de verdade.
 
 pub mod apps;
+pub mod maquinas;
 pub mod recursos;
 pub mod soquete;
 pub mod web;
@@ -30,6 +31,7 @@ pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
 #[derive(Clone)]
 pub struct Estado {
     pub gerenciador: Arc<Gerenciador>,
+    pub maquinas: Arc<maquinas::Maquinas>,
 }
 
 /// Monta as rotas da API. Um `Router` do axum é uma tabela
@@ -40,6 +42,7 @@ pub fn rotas(estado: Estado) -> Router {
         .route("/versao", get(versao))
         .route("/catalogo", get(catalogo))
         .route("/apps", get(instalados))
+        .route("/maquinas", get(maquinas_virtuais))
         .route("/apps/{id}/instalar", post(instalar))
         .route("/apps/{id}/remover", post(remover))
         .route("/apps/{id}/logs", get(logs))
@@ -72,6 +75,10 @@ async fn catalogo(State(estado): State<Estado>) -> Json<Vec<AppDoCatalogo>> {
             .map(AppDoCatalogo::from)
             .collect(),
     )
+}
+
+async fn maquinas_virtuais(State(estado): State<Estado>) -> Json<api::Maquinas> {
+    Json(estado.maquinas.conferir().await)
 }
 
 async fn instalados(State(estado): State<Estado>) -> Result<Json<Vec<api::AppInstalado>>, ErroApi> {

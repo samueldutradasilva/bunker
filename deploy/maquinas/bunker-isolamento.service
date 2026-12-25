@@ -1,0 +1,23 @@
+# Repõe a regra de isolamento das máquinas e anota a hora (decisão 0021).
+# Chamado a cada minuto por bunker-isolamento.timer: outro programa pode
+# apagar todas as regras do servidor (nft flush ruleset) sem avisar ninguém.
+[Unit]
+Description=Bunker: isolamento da rede das máquinas virtuais
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /usr/local/share/bunker/maquinas/isolamento.nft
+# O bunkerd não pode ler o firewall; ele confere a hora deste arquivo.
+ExecStartPost=/usr/bin/touch /run/bunker-isolamento/em-dia
+RuntimeDirectory=bunker-isolamento
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# Sem uma linha de "começou" e "terminou" por minuto no journal.
+LogLevelMax=notice
+
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
