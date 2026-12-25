@@ -2,8 +2,9 @@
 
 use crate::Tela;
 use crate::api::{self, Falha};
+use crate::fundo::Desenho;
 use bunker_core::api::Recursos;
-use bunker_core::painel::{Painel, TipoDeBloco};
+use bunker_core::painel::{Fundo, Painel, TipoDeBloco};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -76,10 +77,12 @@ pub fn Arrumar(
             Err(Falha::Mensagem(m)) => aviso.set(Some(m)),
         }
     };
-    let ajustar = move |mudar: fn(&Painel, TipoDeBloco) -> Painel, tipo| {
+    let mandar = move |novo: Painel| {
         ocupado.set(true);
-        let novo = painel.with_untracked(|p| mudar(p, tipo));
         spawn_local(async move { receber(api::ajustar_painel(novo).await) });
+    };
+    let ajustar = move |mudar: fn(&Painel, TipoDeBloco) -> Painel, tipo| {
+        mandar(painel.with_untracked(|p| mudar(p, tipo)));
     };
     let voltar = move |como: &'static str| {
         ocupado.set(true);
@@ -102,6 +105,30 @@ pub fn Arrumar(
     };
     view! {
         <section class="arrumar" aria-label="Arrumar painel">
+            <fieldset class="fundos" disabled=ocupado>
+                <legend>"Fundo"</legend>
+                {Fundo::TODOS
+                    .map(|fundo| {
+                        view! {
+                            <label>
+                                <input
+                                    type="radio"
+                                    name="fundo"
+                                    prop:checked=move || painel.with(Painel::fundo) == fundo
+                                    on:change=move |_| {
+                                        mandar(painel.with_untracked(|p| p.com_fundo(fundo)));
+                                    }
+                                />
+                                <span class="miniatura">
+                                    <Desenho fundo />
+                                </span>
+                                {fundo.rotulo()}
+                            </label>
+                        }
+                    })
+                    .collect_view()}
+            </fieldset>
+            <h2>"O que aparece no início"</h2>
             <ul>
                 <For each=linhas key=|l| *l let((tipo, visivel))>
                     <li>

@@ -225,10 +225,13 @@ async fn main() {
     let porteira = executor.segurar();
     tokio::spawn(async move {
         loop {
+            // Espera depois de a vez anterior ser usada: assim dois comandos
+            // seguidos sempre levam 400 ms, e a página vê o andamento.
             if porteira.available_permits() == 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(400)).await;
                 porteira.add_permits(1);
             }
-            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
     });
     // O log do Vaultwarden cresce sozinho.

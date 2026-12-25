@@ -4,10 +4,6 @@
 :root {
   color-scheme: light dark;
   --fundo: light-dark(#dfe9ee, #112a33);
-  --morro1: light-dark(#bcd6d6, #1b4450);
-  --morro2: light-dark(#9cc4bc, #1f5552);
-  --morro3: light-dark(#7dafa7, #1a4745);
-  --morro4: light-dark(#5f9793, #12333a);
   --sol: #f0a868;
   --folha: light-dark(#ffffff, #0b1f26);
   --dentro: light-dark(#edf3f5, #17343d);
@@ -28,14 +24,29 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 1.5rem 0 0.4rem; }
 p { margin: 0.25rem 0; }
 .abrindo { padding: 1rem; }
 
-/* O fundo não rola com a página. */
-.fundo { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
-.fundo svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 42vh; }
-.fundo path:nth-child(1) { fill: var(--morro1); }
-.fundo path:nth-child(2) { fill: var(--morro2); }
-.fundo path:nth-child(3) { fill: var(--morro3); }
-.fundo path:nth-child(4) { fill: var(--morro4); }
-.sol { position: absolute; right: 12vw; bottom: 36vh; width: 15vmin; height: 15vmin; border-radius: 50%; background: var(--sol); }
+/* O fundo escolhido em Ajustes. Fica parado quando a página rola. O texto passa
+   por cima: toda cor daqui precisa de contraste 4,5 com ele (o teste confere). */
+.desenho { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--ceu); }
+.desenho svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 42%; }
+.desenho path:nth-child(1) { fill: var(--c1); }
+.desenho path:nth-child(2) { fill: var(--c2); }
+.desenho path:nth-child(3) { fill: var(--c3); }
+.desenho path:nth-child(4) { fill: var(--c4); }
+.sol { position: absolute; right: 12%; bottom: 36%; width: 15vmin; aspect-ratio: 1; border-radius: 50%; background: var(--sol); }
+.fundo-morros, .fundo-liso { --ceu: var(--fundo); --c1: light-dark(#bcd6d6, #1b4450); --c2: light-dark(#9cc4bc, #1f5552); --c3: light-dark(#7dafa7, #1a4745); --c4: light-dark(#5f9793, #12333a); }
+.fundo-mar { --ceu: light-dark(#e3eef5, #0f2436); --c1: light-dark(#b5d3e6, #17405e); --c2: light-dark(#97c0da, #1b4f6e); --c3: light-dark(#7aabca, #164258); --c4: light-dark(#6198ba, #10303f); }
+.fundo-montanhas { --ceu: light-dark(#ebe9f3, #1d1f36); --c1: light-dark(#cdcbe2, #30335a); --c2: light-dark(#b1b1d3, #3a3f6b); --c3: light-dark(#9aa3c6, #2c3558); --c4: light-dark(#8395b3, #1e2843); }
+.fundo-dunas { --ceu: light-dark(#f2e6e3, #2c1f28); --c1: light-dark(#eccabb, #4d3037); --c2: light-dark(#e2ae98, #63393a); --c3: light-dark(#d0967f, #4b2d30); --c4: light-dark(#bd846e, #362225); }
+.fundos { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.75rem; margin: 0; padding: 0; border: 0; }
+.fundos legend { font-size: 1.05rem; font-weight: 600; margin: 0.5rem 0 0.4rem; }
+.fundos label { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; font-size: 0.9rem; cursor: pointer; position: relative; }
+/* A bolinha some à vista, mas continua lá para o teclado e o leitor de tela. */
+.fundos input { position: absolute; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; cursor: pointer; }
+.miniatura { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 0.9rem; overflow: hidden; border: 1px solid var(--linha); }
+.miniatura .desenho { position: absolute; z-index: 0; }
+.miniatura .sol { width: 16%; }
+.fundos input:checked + .miniatura { outline: 3px solid var(--cor); outline-offset: 2px; }
+.fundos input:focus-visible + .miniatura { outline: 3px solid var(--texto); outline-offset: 2px; }
 
 .vidro { background: var(--folha); border-radius: var(--canto); }
 .casca { max-width: 80rem; margin: 0 auto; padding: 1.5rem 1rem 8rem; }
@@ -131,10 +142,10 @@ ul.simples { display: block; list-style: disc; padding-left: 1.25rem; }
 .ficha { display: grid; gap: 0.35rem; margin-top: 0.75rem; max-width: 26rem; }
 .ficha input, .ficha select { width: 100%; margin-bottom: 0.4rem; }
 .escolha { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
-.escolha input, .arrumar input { width: 1.25rem; min-height: 1.25rem; accent-color: var(--cor); }
+.escolha input, .arrumar li input { width: 1.25rem; min-height: 1.25rem; accent-color: var(--cor); }
 .arrumar ul { display: block; }
 .arrumar li { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0; border-bottom: 1px solid var(--linha); }
-.arrumar label { flex: 1; display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
+.arrumar li label { flex: 1; display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
 .arrumar .botoes { margin: 0.75rem 0; }
 .suave { color: var(--suave); font-size: 0.9rem; }
 .estado { color: var(--suave); }

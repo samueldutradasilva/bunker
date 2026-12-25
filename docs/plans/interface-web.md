@@ -29,4 +29,4 @@ Decidido em 2026-12-25 ([0025](../decisoes/0025-visual-novo.md)): a opção C, m
 | Etapa | Entrega |
 |---|---|
 | V1 | Tela inicial, barra, busca, folha de opções, cores novas nos modos claro e escuro. Feita em 2026-12-25 |
-| V2 | Escolher o fundo em Ajustes |
+| V2 | Escolher o fundo em Ajustes. Feita em 2026-12-25 ([0026](../decisoes/0026-fundos-prontos.md)) |

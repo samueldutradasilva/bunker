@@ -39,6 +39,22 @@ def subir():
 SEM_SOBRA = "document.documentElement.scrollWidth <= innerWidth"
 
 
+# O pior contraste entre o texto solto na página e o que pode ficar atrás dele.
+CONTRASTE = """() => {
+  const luz = (cor) => {
+    const [r, g, b] = cor.match(/[\\d.]+/g).map((v) => v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const atras = document.querySelector("body > .desenho");
+  const cores = [...atras.querySelectorAll("path")].map((p) => getComputedStyle(p).fill);
+  cores.push(getComputedStyle(atras).backgroundColor);
+  const texto = luz(getComputedStyle(document.body).color);
+  return Math.min(...cores.map(luz).map((c) =>
+    (Math.max(c, texto) + 0.05) / (Math.min(c, texto) + 0.05)));
+}"""
+
+
 def ir(pagina, secao):
     pagina.get_by_role("navigation", name="Principal").get_by_role("link", name=secao).click()
 
@@ -279,6 +295,25 @@ def main():
             ir(pagina, "Ajustes")
             pagina.get_by_role("button", name="Desfazer").click()
             expect(pagina.locator(".arrumar li").nth(1)).to_contain_text("Memória")
+
+            # Fundo: vale na hora e ao recarregar, e o texto continua legível.
+            for esquema in ["light", "dark"]:
+                pagina.emulate_media(color_scheme=esquema)
+                for nome in ["Mar", "Montanhas", "Dunas", "Liso", "Morros"]:
+                    pagina.get_by_role("radio", name=nome).check(force=True)
+                    atras = pagina.locator(f"body > .fundo-{nome.lower()}")
+                    expect(atras).to_have_count(1)
+                    contraste = pagina.evaluate(CONTRASTE)
+                    assert contraste >= 4.5, f"{nome}, {esquema}: contraste {contraste:.2f}"
+                    pagina.wait_for_timeout(100)
+                    pagina.screenshot(path=SAIDA / f"fundo-{nome.lower()}-{esquema}.png")
+            pagina.emulate_media(color_scheme="light")
+            pagina.get_by_role("radio", name="Mar").check(force=True)
+            expect(pagina.locator("body > .fundo-mar")).to_have_count(1)
+            pagina.reload()
+            expect(pagina.get_by_role("radio", name="Mar")).to_be_checked()
+            pagina.get_by_role("button", name="Desfazer").click()
+            expect(pagina.locator("body > .fundo-morros")).to_have_count(1)
             ir(pagina, "Início")
             expect(pagina.locator(".medida h2")).to_have_text(["Processador", "Memória", "Disco"])
 

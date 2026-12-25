@@ -390,7 +390,11 @@ async fn painel_guarda_desfaz_e_volta_ao_padrao() {
     assert_eq!(pedir(Method::GET, "/api/painel", "").await, novo);
     let desfeito = pedir(Method::POST, "/api/painel/desfazer", "").await;
     assert_eq!(desfeito, padrao);
-    pedir(Method::PUT, "/api/painel", r#"{"blocos":[]}"#).await;
+    let com_fundo = r#"{"blocos":[],"fundo":"mar"}"#;
+    assert_eq!(
+        pedir(Method::PUT, "/api/painel", com_fundo).await,
+        com_fundo
+    );
     assert_eq!(pedir(Method::POST, "/api/painel/padrao", "").await, padrao);
     // Arquivo estragado, ou de uma versão com outros blocos, cai no padrão.
     pedir(Method::PUT, "/api/painel", novo).await;
