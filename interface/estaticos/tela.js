@@ -5,6 +5,7 @@ import RFB from "/novnc.js";
 const $ = (id) => document.getElementById(id);
 const nome = decodeURIComponent(location.hash.slice(1));
 let rfb = null;
+let abnt2 = false;
 
 function avisar(texto, podeReligar = false) {
   $("aviso").textContent = texto;
@@ -26,7 +27,18 @@ async function motivo() {
   }
 }
 
+// Com que teclado a máquina foi preparada. Sem saber, vale o americano.
+async function lerTeclado() {
+  try {
+    const { maquinas } = await (await fetch("/api/virtuais", { cache: "no-store" })).json();
+    abnt2 = maquinas.find((m) => m.nome === nome)?.teclado === "abnt2";
+  } catch {
+    // Sem resposta, a própria tela já avisa.
+  }
+}
+
 function conectar() {
+  lerTeclado();
   avisar("Conectando…");
   $("quadro").replaceChildren();
   const protocolo = location.protocol === "https:" ? "wss" : "ws";
@@ -55,11 +67,11 @@ const TECLAS = {
 };
 const SHIFT = 0xffe1;
 
-// Onde cada caractere fica num teclado americano, que é o que a máquina vê.
-const LUGARES = new Map();
+// Onde cada caractere fica: a máquina vê teclas, não letras.
+const AMERICANO = new Map();
 for (const c of "abcdefghijklmnopqrstuvwxyz") {
-  LUGARES.set(c, [`Key${c.toUpperCase()}`, false]);
-  LUGARES.set(c.toUpperCase(), [`Key${c.toUpperCase()}`, true]);
+  AMERICANO.set(c, [`Key${c.toUpperCase()}`, false]);
+  AMERICANO.set(c.toUpperCase(), [`Key${c.toUpperCase()}`, true]);
 }
 const FILEIRAS = [
   ["1234567890", "!@#$%^&*()", (c) => `Digit${c}`],
@@ -69,19 +81,49 @@ const FILEIRAS = [
 ];
 for (const [baixo, alto, codigo] of FILEIRAS) {
   [...baixo].forEach((c, i) => {
-    LUGARES.set(c, [codigo(c, i), false]);
-    LUGARES.set(alto[i], [codigo(c, i), true]);
+    AMERICANO.set(c, [codigo(c, i), false]);
+    AMERICANO.set(alto[i], [codigo(c, i), true]);
   });
 }
-LUGARES.set(" ", ["Space", false]);
+AMERICANO.set(" ", ["Space", false]);
+
+const ABNT2 = new Map(AMERICANO);
+for (const [c, codigo, comShift] of [
+  ["'", "Backquote", false], ['"', "Backquote", true],
+  ["[", "BracketRight", false], ["{", "BracketRight", true],
+  ["]", "Backslash", false], ["}", "Backslash", true],
+  ["\\", "IntlBackslash", false], ["|", "IntlBackslash", true],
+  [";", "Slash", false], [":", "Slash", true],
+  ["/", "IntlRo", false], ["?", "IntlRo", true],
+  ["ç", "Semicolon", false], ["Ç", "Semicolon", true],
+]) ABNT2.set(c, [codigo, comShift]);
+// Teclas que esperam a letra seguinte. Sozinho, o acento sai com espaço.
+const ACENTOS = new Map([
+  ["\u0301", ["BracketLeft", false]], ["\u0300", ["BracketLeft", true]],
+  ["\u0303", ["Quote", false]], ["\u0302", ["Quote", true]],
+  ["\u0308", ["Digit6", true]],
+]);
+const SOLTOS = new Map([
+  ["´", "\u0301"], ["`", "\u0300"], ["~", "\u0303"], ["^", "\u0302"], ["¨", "\u0308"],
+]);
 
 const tecla = (nome) => rfb?.sendKey(TECLAS[nome], nome);
 
 function escrever(c) {
   if (c === "\n") return tecla("Enter");
+  if (abnt2 && (SOLTOS.has(c) || !ABNT2.has(c))) {
+    const [letra, acento] = SOLTOS.has(c) ? [" ", SOLTOS.get(c)] : c.normalize("NFD");
+    if (ACENTOS.has(acento) && ABNT2.has(letra)) {
+      apertar(acento, ...ACENTOS.get(acento));
+      return apertar(letra, ...ABNT2.get(letra));
+    }
+  }
+  apertar(c, ...((abnt2 ? ABNT2 : AMERICANO).get(c) ?? [null, false]));
+}
+
+function apertar(c, codigo, comShift) {
   const ponto = c.codePointAt(0);
   const simbolo = ponto < 0x100 ? ponto : 0x01000000 + ponto;
-  const [codigo, comShift] = LUGARES.get(c) ?? [null, false];
   if (comShift) rfb?.sendKey(SHIFT, "ShiftLeft", true);
   rfb?.sendKey(simbolo, codigo);
   if (comShift) rfb?.sendKey(SHIFT, "ShiftLeft", false);

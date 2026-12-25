@@ -5,8 +5,8 @@ use crate::api::{self, Falha};
 use crate::blocos::tamanho;
 use crate::icones::IconeDaMaquina;
 use bunker_core::api::{
-    EstadoDaMaquina::*, LimitesDasMaquinas, ListaDeMaquinas, MaquinaVirtual, NovaMaquina,
-    SistemaDisponivel, SituacaoDoSistema, Sobra,
+    EstadoDaMaquina::*, LimitesDasMaquinas, ListaDeMaquinas, MaquinaVirtual, NovaMaquina, Preparo,
+    SistemaDisponivel, SituacaoDoSistema, Sobra, Teclado,
 };
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -98,7 +98,7 @@ pub fn Virtuais(p: Pedidos, sistemas: RwSignal<Vec<SistemaDisponivel>>) -> impl 
         sistemas.with(|s| {
             s.iter()
                 .filter(|s| s.situacao == SituacaoDoSistema::Pronto)
-                .map(|s| (s.id.clone(), format!("{} {}", s.nome, s.versao)))
+                .cloned()
                 .collect::<Vec<_>>()
         })
     });
@@ -145,7 +145,7 @@ pub fn Virtuais(p: Pedidos, sistemas: RwSignal<Vec<SistemaDisponivel>>) -> impl 
 }
 
 #[component]
-fn Criar(p: Pedidos, prontos: Vec<(String, String)>, aberto: RwSignal<bool>) -> impl IntoView {
+fn Criar(p: Pedidos, prontos: Vec<SistemaDisponivel>, aberto: RwSignal<bool>) -> impl IntoView {
     let limites = p.lista.with_untracked(|l| {
         l.as_ref().map_or(
             LimitesDasMaquinas {
@@ -157,8 +157,20 @@ fn Criar(p: Pedidos, prontos: Vec<(String, String)>, aberto: RwSignal<bool>) -> 
             |l| l.limites,
         )
     });
-    let nome = RwSignal::new(prontos[0].0.clone());
-    let sistema = RwSignal::new(prontos[0].0.clone());
+    let sistema = RwSignal::new(prontos[0].id.clone());
+    // "ubuntu-pronto" sugere "ubuntu".
+    let nome = RwSignal::new(prontos[0].id.split('-').next().unwrap_or("").to_string());
+    let ja_instalados: Vec<String> = prontos
+        .iter()
+        .filter(|s| s.pronto)
+        .map(|s| s.id.clone())
+        .collect();
+    let ja_instalado = Memo::new(move |_| sistema.with(|s| ja_instalados.contains(s)));
+    let usuario = RwSignal::new(String::new());
+    let senha = RwSignal::new(String::new());
+    let mostrar = RwSignal::new(false);
+    let teclado = RwSignal::new("abnt2".to_string());
+    let janelas = RwSignal::new(false);
     let ate = |quero: u32, maximo: u32| RwSignal::new(quero.min(maximo).to_string());
     let memoria = ate(2, limites.memoria_gb);
     let processadores = ate(2, limites.processadores);
@@ -173,6 +185,16 @@ fn Criar(p: Pedidos, prontos: Vec<(String, String)>, aberto: RwSignal<bool>) -> 
             memoria_gb: numero(memoria),
             processadores: numero(processadores),
             disco_gb: numero(disco),
+            preparo: ja_instalado.get_untracked().then(|| Preparo {
+                usuario: usuario.get_untracked().trim().into(),
+                senha: senha.get_untracked(),
+                teclado: if teclado.with_untracked(|t| t == "abnt2") {
+                    Teclado::Abnt2
+                } else {
+                    Teclado::Americano
+                },
+                janelas: janelas.get_untracked(),
+            }),
         };
         p.pedir(async move { api::criar_maquina(nova).await }, move || {
             aberto.try_set(false);
@@ -200,9 +222,63 @@ fn Criar(p: Pedidos, prontos: Vec<(String, String)>, aberto: RwSignal<bool>) -> 
             <select id="maquina-sistema" bind:value=sistema>
                 {prontos
                     .into_iter()
-                    .map(|(id, nome)| view! { <option value=id>{nome}</option> })
+                    .map(|s| view! { <option value=s.id>{s.nome}</option> })
                     .collect_view()}
             </select>
+            <Show
+                when=move || ja_instalado.get()
+                fallback=|| {
+                    view! {
+                        <p class="suave">
+                            "Ao ligar, abra a tela da máquina: o instalador pergunta idioma, teclado, disco, usuário e senha."
+                        </p>
+                    }
+                }
+            >
+                <label for="maquina-usuario">"Seu usuário na máquina"</label>
+                <input
+                    id="maquina-usuario"
+                    type="text"
+                    maxlength="30"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    bind:value=usuario
+                />
+                <label for="maquina-senha">"Senha (8 ou mais, sem acento)"</label>
+                <input
+                    id="maquina-senha"
+                    type=move || if mostrar.get() { "text" } else { "password" }
+                    maxlength="72"
+                    autocomplete="new-password"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    bind:value=senha
+                />
+                <label class="escolha">
+                    <input type="checkbox" bind:checked=mostrar />
+                    "Mostrar a senha"
+                </label>
+                <p class="suave">"Guarde bem: o Bunker não tem como mostrar essa senha depois."</p>
+                <label for="maquina-teclado">"Teclado"</label>
+                <select id="maquina-teclado" bind:value=teclado>
+                    <option value="abnt2">"Brasileiro (tem a tecla ç)"</option>
+                    <option value="americano">"Americano"</option>
+                </select>
+                <label class="escolha">
+                    <input type="checkbox" bind:checked=janelas />
+                    "Com janelas e mouse"
+                </label>
+                <p class="suave">
+                    {move || {
+                        if janelas.get() {
+                            "Vem com área de trabalho e navegador. Na primeira vez, leva uns 10 minutos para instalar e precisa de internet."
+                        } else {
+                            "Só a tela de texto. Fica pronta em um ou dois minutos."
+                        }
+                    }}
+                </p>
+            </Show>
             {campo(
                 "maquina-memoria",
                 format!("Memória, em GB (até {})", limites.memoria_gb),

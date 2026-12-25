@@ -26,7 +26,7 @@ pub fn rotas(estado: Estado) -> Router {
 impl IntoResponse for ErroMaquina {
     fn into_response(self) -> Response {
         let status = match self {
-            Self::NomeInvalido | Self::NomeNaoConfere | Self::ForaDoLimite(_) => {
+            Self::NomeInvalido | Self::NomeNaoConfere | Self::Conta(_) | Self::ForaDoLimite(_) => {
                 StatusCode::BAD_REQUEST
             }
             Self::NaoExiste => StatusCode::NOT_FOUND,

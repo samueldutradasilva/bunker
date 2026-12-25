@@ -156,15 +156,31 @@ fn Sistemas(tela: RwSignal<Tela>, lista: RwSignal<Vec<SistemaDisponivel>>) -> im
             buscar().await;
         });
     });
+    let so = move |pronto: bool| {
+        lista.with(|l| {
+            l.iter()
+                .filter(|s| s.pronto == pronto)
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    };
     view! {
         <h2>"Sistemas"</h2>
-        <p class="suave">"O que dá para instalar numa máquina nova."</p>
+        <p class="suave">"Já instalados: baixe um, escolha usuário e senha, e a máquina está pronta."</p>
         <p class="erro" role="alert">{erro}</p>
         <ul aria-label="Sistemas">
-            <For each=move || lista.get() key=|s| format!("{s:?}") let:s>
+            <For each=move || so(true) key=|s| format!("{s:?}") let:s>
                 <Sistema s agir />
             </For>
         </ul>
+        <details>
+            <summary>"Instaladores, para fazer tudo à mão"</summary>
+            <ul aria-label="Instaladores">
+                <For each=move || so(false) key=|s| format!("{s:?}") let:s>
+                    <Sistema s agir />
+                </For>
+            </ul>
+        </details>
     }
 }
 
@@ -224,7 +240,7 @@ fn Sistema(s: SistemaDisponivel, agir: Callback<(String, &'static str)>) -> impl
     };
     view! {
         <li class="cartao" data-sistema=s.id.clone()>
-            <strong>{s.nome.clone()} " " {s.versao.clone()}</strong>
+            <strong>{s.nome.clone()}</strong>
             {texto}
             <div class="botoes">{primeiro} {segundo}</div>
         </li>

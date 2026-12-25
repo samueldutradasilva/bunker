@@ -119,6 +119,12 @@ impl Executor for VirshFalso {
             let disco = &c.args[c.args.len() - 2];
             std::fs::write(disco, "disco de mentira")
                 .map_or_else(|e| Err(e.to_string()), |()| Ok(String::new()))
+        } else if c.programa == "xorriso" {
+            // O "ISO" é o próprio user-data, para o teste poder ler.
+            let saida = c.args.iter().position(|a| a == "-output").unwrap() + 1;
+            let conta = &c.args[c.args.len() - 2];
+            std::fs::copy(conta, &c.args[saida])
+                .map_or_else(|e| Err(e.to_string()), |_| Ok(String::new()))
         } else {
             let args: Vec<&str> = c.args.iter().map(String::as_str).collect();
             assert_eq!(args[..3], ["-q", "-c", "qemu:///system"]);

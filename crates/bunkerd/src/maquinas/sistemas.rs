@@ -1,7 +1,7 @@
 //! Baixar, conferir e apagar os sistemas das máquinas (decisão 0022).
 //!
 //! Quem baixa é o `curl`. O arquivo só ganha o nome definitivo depois de
-//! bater com o SHA-256 da lista: o que está com nome `.iso` foi conferido.
+//! bater com o SHA-256 da lista: o que não se chama `.parcial` foi conferido.
 
 use crate::apps::executor::{Comando, Executor};
 use bunker_core::api::{SistemaDisponivel, SituacaoDoSistema};
@@ -74,24 +74,25 @@ impl Sistemas {
     }
 
     fn pronto(&self, s: &Sistema) -> PathBuf {
-        self.pasta.join(&s.id).join(format!("{}.iso", s.versao))
+        let fim = if s.pronto { "qcow2" } else { "iso" };
+        self.pasta.join(&s.id).join(format!("{}.{fim}", s.versao))
     }
 
     fn parcial(&self, s: &Sistema) -> PathBuf {
         self.pasta.join(&s.id).join(format!("{}.parcial", s.versao))
     }
 
-    /// Nome, versão e arquivo de um sistema já conferido.
-    pub fn para_instalar(&self, id: &str) -> Option<(String, PathBuf)> {
+    /// Um sistema já baixado e conferido, com o arquivo dele.
+    pub fn para_instalar(&self, id: &str) -> Option<(&Sistema, PathBuf)> {
         let s = self.achar(id).ok()?;
-        let iso = self.pronto(s);
-        if !iso.is_file() {
+        let arquivo = self.pronto(s);
+        if !arquivo.is_file() {
             return None;
         }
         for pasta in [&self.pasta, &self.pasta.join(&s.id)] {
             abrir_passagem(pasta).ok()?;
         }
-        Some((format!("{} {}", s.nome, s.versao), iso))
+        Some((s, arquivo))
     }
 
     pub async fn listar(&self) -> Vec<SistemaDisponivel> {
@@ -100,8 +101,8 @@ impl Sistemas {
             .iter()
             .map(|s| SistemaDisponivel {
                 id: s.id.clone(),
-                nome: s.nome.clone(),
-                versao: s.versao.clone(),
+                nome: s.rotulo(),
+                pronto: s.pronto,
                 tamanho: s.tamanho,
                 ocupado: ocupado(&self.pasta.join(&s.id)),
                 situacao: self.situacao(s, downloads.get(&s.id)),

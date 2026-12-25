@@ -735,7 +735,7 @@ async fn sistemas_so_aceitam_o_que_esta_na_lista_e_da_propria_pagina() {
     let w = web();
     let c = w.entrar().await;
     let lista = w.ler(&c, "/api/sistemas").await;
-    assert_eq!(lista[0]["id"], "ubuntu");
+    assert_eq!(lista[0]["id"], "ubuntu-pronto");
     assert_eq!(lista[0]["situacao"], "por-baixar");
     for (id, status) in [
         ("outro", StatusCode::NOT_FOUND),

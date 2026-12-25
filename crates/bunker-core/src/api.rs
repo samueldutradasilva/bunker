@@ -173,8 +173,10 @@ pub enum SituacaoDoSistema {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SistemaDisponivel {
     pub id: String,
+    /// Com a versão, quando ela diz algo ao dono.
     pub nome: String,
-    pub versao: String,
+    /// Já instalado: pede um `Preparo` ao criar a máquina.
+    pub pronto: bool,
     pub tamanho: u64,
     /// O que já está no disco: inteiro, um pedaço ou uma versão antiga.
     pub ocupado: u64,
@@ -205,6 +207,37 @@ pub struct MaquinaVirtual {
     pub disco_ocupado: u64,
     pub estado: EstadoDaMaquina,
     pub liga_com_servidor: bool,
+    /// O teclado com que ela foi preparada. Quem usou o instalador escolheu lá.
+    pub teclado: Option<Teclado>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Teclado {
+    Abnt2,
+    Americano,
+}
+
+/// O que um sistema pronto precisa saber para a primeira vez que liga.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preparo {
+    pub usuario: String,
+    pub senha: String,
+    pub teclado: Teclado,
+    /// Instalar também a área de trabalho.
+    pub janelas: bool,
+}
+
+/// À mão, para a senha nunca parar num log.
+impl std::fmt::Debug for Preparo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Preparo")
+            .field("usuario", &self.usuario)
+            .field("teclado", &self.teclado)
+            .field("janelas", &self.janelas)
+            .finish_non_exhaustive()
+    }
 }
 
 /// O disco de uma máquina removida, que o dono não quis apagar.
@@ -241,6 +274,9 @@ pub struct NovaMaquina {
     pub memoria_gb: u32,
     pub processadores: u32,
     pub disco_gb: u32,
+    /// Só, e sempre, para um sistema pronto.
+    #[serde(default)]
+    pub preparo: Option<Preparo>,
 }
 
 /// Corpo de `POST /api/virtuais/{nome}/remover` e de

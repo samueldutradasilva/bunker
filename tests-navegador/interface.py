@@ -148,9 +148,9 @@ def main():
             expect(maquinas.get_by_role("button", name="Conferir de novo")).to_have_count(0)
 
             # Sistemas: baixa com progresso; o que caiu diz por quê e continua.
-            ubuntu = maquinas.locator("[data-sistema=ubuntu]")
-            debian = maquinas.locator("[data-sistema=debian]")
-            ubuntu.get_by_role("button", name="Baixar Ubuntu Server").click()
+            ubuntu = maquinas.locator("[data-sistema=ubuntu-pronto]")
+            debian = maquinas.locator("[data-sistema=debian-pronto]")
+            ubuntu.get_by_role("button", name="Baixar Ubuntu 26.04").click()
             expect(ubuntu.get_by_role("progressbar")).to_be_visible()
             pagina.screenshot(path=SAIDA / "sistemas.png", full_page=True)
             debian.get_by_role("button", name="Baixar Debian").click()
@@ -175,6 +175,15 @@ def main():
             ficha.get_by_role("button", name="Criar e ligar").click()
             expect(maquinas.get_by_role("alert").first).to_contain_text("letras minúsculas")
             nome.fill("teste")
+            ficha.get_by_label("Seu usuário na máquina").fill("samuel")
+            ficha.get_by_label("Senha (").fill("curta")
+            ficha.get_by_role("button", name="Criar e ligar").click()
+            expect(maquinas.get_by_role("alert").first).to_contain_text("de 8 a 72")
+            ficha.get_by_label("Senha (").fill("senha sintetica")
+            ficha.get_by_label("Mostrar a senha").check()
+            expect(ficha.get_by_label("Senha (")).to_have_attribute("type", "text")
+            ficha.get_by_label("Com janelas e mouse").check()
+            expect(ficha).to_contain_text("uns 10 minutos")
             ficha.get_by_label("Memória").fill("99")
             ficha.get_by_role("button", name="Criar e ligar").click()
             expect(maquinas.get_by_role("alert").first).to_contain_text("a memória pode ir de 1 a 4 GB")
@@ -266,8 +275,8 @@ def main():
             expect(teste).to_have_count(0)
             expect(guardado).to_have_count(0)
 
-            ubuntu.get_by_role("button", name="Apagar Ubuntu Server").click()
-            expect(ubuntu.get_by_role("button", name="Baixar Ubuntu Server")).to_be_visible()
+            ubuntu.get_by_role("button", name="Apagar Ubuntu 26.04").click()
+            expect(ubuntu.get_by_role("button", name="Baixar Ubuntu 26.04")).to_be_visible()
 
             # O que aparece no início: tirar, subir, desfazer. O aviso de
             # problema não sai nunca. O endereço da seção vale ao recarregar.

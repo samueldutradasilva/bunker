@@ -4,10 +4,12 @@
 //! nome `bunker-`; as outras do servidor não aparecem nem são tocadas. Cada
 //! máquina tem uma pasta, com o disco e o XML que a descreve.
 
+use super::preparo;
 use super::sistemas::{Sistemas, abrir_passagem};
 use super::{FalhaDoVirsh, Maquinas};
 use bunker_core::api::{EstadoDaMaquina, LimitesDasMaquinas, ListaDeMaquinas, MaquinaVirtual};
-use bunker_core::api::{NovaMaquina, Sobra};
+use bunker_core::api::{NovaMaquina, Preparo, Sobra, Teclado};
+use bunker_core::sistemas::Sistema;
 use std::collections::BTreeMap;
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -21,6 +23,9 @@ const GB: u64 = 1 << 30;
 /// Memória e disco que ficam para o servidor e os apps.
 const RESERVA: u64 = 2 * GB;
 const DISCO_MINIMO_GB: u32 = 5;
+/// A área de trabalho não anda com menos.
+const MEMORIA_COM_JANELAS_GB: u32 = 2;
+const DISCO_COM_JANELAS_GB: u32 = 10;
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ErroMaquina {
@@ -28,6 +33,8 @@ pub enum ErroMaquina {
         "o nome precisa ter de 1 a 30 letras minúsculas sem acento, números ou hífens, e começar com letra"
     )]
     NomeInvalido,
+    #[error("{0}")]
+    Conta(&'static str),
     #[error("{0}")]
     ForaDoLimite(String),
     #[error("{0}")]
@@ -53,7 +60,10 @@ impl From<io::Error> for ErroMaquina {
 impl From<FalhaDoVirsh> for ErroMaquina {
     fn from(f: FalhaDoVirsh) -> Self {
         Self::Libvirt(match f {
-            FalhaDoVirsh::NaoInstalado => "o libvirt não está instalado".into(),
+            FalhaDoVirsh::NaoInstalado => {
+                "falta um programa das máquinas no servidor; rode de novo scripts/instalar-bunker.sh"
+                    .into()
+            }
             FalhaDoVirsh::Demorou => "o libvirt demorou demais para responder".into(),
             FalhaDoVirsh::Recusou(m) => format!("o libvirt recusou: {m}"),
         })
@@ -163,6 +173,10 @@ impl Virtuais {
         self.pasta_de(nome).join("maquina.xml")
     }
 
+    fn preparo_de(&self, nome: &Nome) -> PathBuf {
+        self.pasta_de(nome).join("preparo.iso")
+    }
+
     fn servidor(&self) -> Result<Servidor, ErroMaquina> {
         std::fs::create_dir_all(&self.pasta)?;
         Ok((self.medir)(&self.pasta)?)
@@ -232,6 +246,13 @@ impl Virtuais {
                     .get(&no_libvirt)
                     .copied()
                     .unwrap_or(EstadoDaMaquina::Desconhecido),
+                teclado: xml.contains("bunker:preparo").then(|| {
+                    if xml.contains("teclado='abnt2'") {
+                        Teclado::Abnt2
+                    } else {
+                        Teclado::Americano
+                    }
+                }),
                 liga_com_servidor: com_servidor.lines().any(|l| l.trim() == no_libvirt),
                 nome: nome.0,
             });
@@ -264,14 +285,24 @@ impl Virtuais {
     /// Cria e liga. O sistema já tem de estar baixado e conferido.
     pub async fn criar(&self, pedido: NovaMaquina) -> Result<(), ErroMaquina> {
         let nome = Nome::novo(&pedido.nome)?;
+        if let Some(p) = &pedido.preparo {
+            preparo::conferir(p).map_err(ErroMaquina::Conta)?;
+        }
         let _trava = self.trava.lock().await;
         self.exigir_servidor_pronto().await?;
-        let (sistema, iso) = self
+        let (sistema, arquivo) = self
             .sistemas
             .para_instalar(&pedido.sistema)
             .ok_or_else(|| {
                 ErroMaquina::NaoPode("baixe o sistema antes de criar a máquina".into())
             })?;
+        if sistema.pronto != pedido.preparo.is_some() {
+            return Err(ErroMaquina::Conta(if sistema.pronto {
+                "escolha o usuário e a senha da máquina"
+            } else {
+                "com o instalador, o usuário e a senha são escolhidos na tela da máquina"
+            }));
+        }
         let todas = self.existentes().await?;
         if todas.iter().any(|m| m.nome == nome.0) {
             return Err(ErroMaquina::NaoPode(
@@ -292,7 +323,7 @@ impl Virtuais {
         for p in [&self.pasta, &pasta] {
             abrir_passagem(p)?;
         }
-        if let Err(e) = self.definir_nova(&nome, &pedido, &sistema, &iso).await {
+        if let Err(e) = self.definir_nova(&nome, &pedido, sistema, &arquivo).await {
             // Nada existia com este nome: a pasta é toda desta tentativa.
             let _ = std::fs::remove_dir_all(&pasta);
             return Err(e);
@@ -311,25 +342,68 @@ impl Virtuais {
         &self,
         nome: &Nome,
         pedido: &NovaMaquina,
-        sistema: &str,
-        iso: &Path,
+        sistema: &Sistema,
+        arquivo: &Path,
     ) -> Result<(), ErroMaquina> {
         let disco = self.disco_de(nome);
-        self.maquinas
-            .rodar(
-                "qemu-img",
-                &[
-                    "create",
-                    "-q",
-                    "-f",
-                    "qcow2",
-                    &disco.to_string_lossy(),
-                    &format!("{}G", pedido.disco_gb),
-                ],
-            )
-            .await?;
-        let xml = descrever(nome, pedido, sistema, &disco, iso);
+        let tamanho = format!("{}G", pedido.disco_gb);
+        let iso = if let Some(p) = &pedido.preparo {
+            // O disco nasce como cópia do sistema pronto e cresce até o pedido;
+            // na primeira vez que liga, o sistema passa a usar o disco todo.
+            let (de, para) = (arquivo.to_path_buf(), disco.clone());
+            tokio::task::spawn_blocking(move || std::fs::copy(de, para))
+                .await
+                .map_err(|e| ErroMaquina::Pasta(e.to_string()))??;
+            let args = ["resize", "-q", &disco.to_string_lossy(), &tamanho];
+            self.maquinas.rodar("qemu-img", &args).await?;
+            self.gravar_preparo(nome, p, &sistema.janelas).await?;
+            self.preparo_de(nome)
+        } else {
+            let disco = disco.to_string_lossy();
+            let args = ["create", "-q", "-f", "qcow2", &disco, &tamanho];
+            self.maquinas.rodar("qemu-img", &args).await?;
+            arquivo.to_path_buf()
+        };
+        let xml = descrever(nome, pedido, &sistema.rotulo(), &disco, &iso);
         self.definir(nome, &xml).await
+    }
+
+    /// O disco pequeno que o cloud-init, dentro da máquina, lê na primeira vez
+    /// que ela liga. Leva a senha embaralhada, como o próprio Linux a guarda.
+    async fn gravar_preparo(
+        &self,
+        nome: &Nome,
+        p: &Preparo,
+        janelas: &[String],
+    ) -> Result<(), ErroMaquina> {
+        let pasta = self.pasta_de(nome);
+        let (conta, sobre) = (pasta.join("user-data"), pasta.join("meta-data"));
+        let (p, janelas, texto) = (p.clone(), janelas.to_vec(), nome.0.clone());
+        // Embaralhar é lento de propósito.
+        let dados = tokio::task::spawn_blocking(move || preparo::descrever(&texto, &p, &janelas))
+            .await
+            .map_err(|e| ErroMaquina::Pasta(e.to_string()))?;
+        std::fs::write(&conta, dados)?;
+        std::fs::write(&sobre, format!("instance-id: {}\n", nome.no_libvirt()))?;
+        let iso = self.preparo_de(nome);
+        let args = [
+            "-as",
+            "genisoimage",
+            "-quiet",
+            "-output",
+            &iso.to_string_lossy(),
+            "-volid",
+            "cidata",
+            "-joliet",
+            "-rock",
+            &conta.to_string_lossy(),
+            &sobre.to_string_lossy(),
+        ];
+        let feito = self.maquinas.rodar("xorriso", &args).await;
+        std::fs::remove_file(conta)?;
+        std::fs::remove_file(sobre)?;
+        feito?;
+        Ok(())
     }
 
     async fn definir(&self, nome: &Nome, xml: &str) -> Result<(), ErroMaquina> {
@@ -518,6 +592,13 @@ fn conferir_tamanhos(p: &NovaMaquina, l: &LimitesDasMaquinas) -> Result<(), Erro
             l.disco_gb
         ));
     }
+    if p.preparo.as_ref().is_some_and(|p| p.janelas)
+        && (p.memoria_gb < MEMORIA_COM_JANELAS_GB || p.disco_gb < DISCO_COM_JANELAS_GB)
+    {
+        return fora(format!(
+            "com área de trabalho, a máquina precisa de pelo menos {MEMORIA_COM_JANELAS_GB} GB de memória e {DISCO_COM_JANELAS_GB} GB de disco"
+        ));
+    }
     if !(DISCO_MINIMO_GB..=l.disco_gb).contains(&p.disco_gb) {
         return fora(format!(
             "o disco pode ir de {DISCO_MINIMO_GB} a {} GB",
@@ -550,7 +631,7 @@ fn descrever(nome: &Nome, p: &NovaMaquina, sistema: &str, disco: &Path, iso: &Pa
   <name>{nome}</name>
   <title>{sistema}</title>
   <description>{disco_gb} GB de disco. Criada pelo Bunker: mude por ele.</description>
-  <memory unit='KiB'>{memoria}</memory>
+{preparo}  <memory unit='KiB'>{memoria}</memory>
   <vcpu>{processadores}</vcpu>
   <os><type arch='x86_64' machine='q35'>hvm</type></os>
   <features><acpi/><apic/></features>
@@ -589,7 +670,22 @@ fn descrever(nome: &Nome, p: &NovaMaquina, sistema: &str, disco: &Path, iso: &Pa
         disco_gb = p.disco_gb,
         memoria = u64::from(p.memoria_gb) * (GB / 1024),
         processadores = p.processadores,
+        preparo = p
+            .preparo
+            .as_ref()
+            .map_or(String::new(), |p| marca_do_preparo(p.teclado)),
         rede = super::REDE,
+    )
+}
+
+/// Guardada pelo libvirt junto da máquina: a tela precisa saber o teclado.
+fn marca_do_preparo(teclado: Teclado) -> String {
+    let teclado = match teclado {
+        Teclado::Abnt2 => "abnt2",
+        Teclado::Americano => "americano",
+    };
+    format!(
+        "  <metadata><bunker:preparo xmlns:bunker='https://github.com/samueldutradasilva/bunker' teclado='{teclado}'/></metadata>\n"
     )
 }
 
@@ -666,6 +762,7 @@ mod testes {
             memoria_gb: 2,
             processadores: 3,
             disco_gb: 20,
+            preparo: None,
         };
         let xml = descrever(
             &Nome::novo("teste").unwrap(),

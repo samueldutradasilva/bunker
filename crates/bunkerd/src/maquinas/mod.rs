@@ -2,8 +2,9 @@
 //!
 //! Aqui, a conferência: este servidor consegue ter máquinas, e com o
 //! isolamento de pé? Em `sistemas`, os sistemas para instalar nelas; em
-//! `virtuais`, as máquinas.
+//! `preparo`, a conta do dono num sistema pronto; em `virtuais`, as máquinas.
 
+mod preparo;
 pub mod sistemas;
 pub mod virsh_falso;
 pub mod virtuais;

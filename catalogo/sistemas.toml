@@ -6,10 +6,38 @@
 #
 # "enderecos" vai na ordem de tentar: quando sai uma versão nova, a distribuição
 # muda a antiga para o arquivo morto.
+#
+# "pronto = true" é um sistema já instalado: o Bunker cria a conta do dono na
+# primeira vez que a máquina liga (decisão 0027). Os outros são instaladores.
+# "janelas" são os pacotes da área de trabalho, quando o dono a pede.
+
+[[sistema]]
+id = "ubuntu-pronto"
+nome = "Ubuntu 26.04"
+versao = "20261212"
+pronto = true
+tamanho = 846237696
+sha256 = "3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0"
+enderecos = [
+  "https://cloud-images.ubuntu.com/releases/26.04/release-20261212/ubuntu-26.04-server-cloudimg-amd64.img",
+]
+janelas = ["xfce4", "xfce4-terminal", "lightdm", "lightdm-gtk-greeter", "firefox", "language-pack-pt"]
+
+[[sistema]]
+id = "debian-pronto"
+nome = "Debian 13"
+versao = "20261217.2695"
+pronto = true
+tamanho = 437321728
+sha256 = "92a8719093c4412930e76414d0a45cda31015dad9a655654a7b30e5aa59ac745"
+enderecos = [
+  "https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-generic-amd64-20261217-2695.qcow2",
+]
+janelas = ["xfce4", "xfce4-terminal", "lightdm", "firefox-esr", "firefox-esr-l10n-pt-br"]
 
 [[sistema]]
 id = "ubuntu"
-nome = "Ubuntu Server"
+nome = "Instalador do Ubuntu Server"
 versao = "26.04.1"
 tamanho = 2927861760
 sha256 = "cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927"
@@ -20,7 +48,7 @@ enderecos = [
 
 [[sistema]]
 id = "debian"
-nome = "Debian"
+nome = "Instalador do Debian"
 versao = "13.8.0"
 tamanho = 794820608
 sha256 = "3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e"
