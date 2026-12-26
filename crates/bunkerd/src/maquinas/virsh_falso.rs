@@ -97,6 +97,9 @@ impl VirshFalso {
             "undefine" => {
                 maquinas.remove(nome);
             }
+            "shutdown" | "destroy" if m.estado == 5 => {
+                return Err("error: domain is not running".into());
+            }
             "start" => m.estado = 1,
             "shutdown" if *self.teimosa.lock().unwrap() => {}
             "shutdown" | "destroy" => m.estado = 5,

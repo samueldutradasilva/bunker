@@ -287,6 +287,7 @@ async fn main() {
     // Na primeira conferência falta a rede das máquinas; depois, nada.
     let virsh = Arc::new(VirshFalso::default());
     *virsh.sem_rede.lock().unwrap() = 1;
+    *virsh.teimosa.lock().unwrap() = true;
     let soquete = dados.path().join("vnc.sock");
     *virsh.tela.lock().unwrap() = Some(soquete.display().to_string());
     tokio::spawn(tela_de_mentira(soquete));
