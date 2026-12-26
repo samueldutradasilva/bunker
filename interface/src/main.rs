@@ -7,6 +7,7 @@
 //!   com `view!`, que lembra HTML.
 
 mod api;
+mod barra;
 mod blocos;
 mod fundo;
 mod icones;
@@ -226,6 +227,8 @@ fn PainelDoServidor(
         }
         .into_any(),
     };
+    let barra = NodeRef::new();
+    let medidas = StoredValue::new(None);
     view! {
         {move || view! { <Desenho fundo=fundo.get() /> }}
         <main class="casca">
@@ -233,7 +236,13 @@ fn PainelDoServidor(
             <p class="erro geral" role="alert">{aviso}</p>
             {conteudo}
         </main>
-        <nav class="barra" aria-label="Principal">
+        <nav
+            class="barra"
+            aria-label="Principal"
+            node_ref=barra
+            on:pointermove=move |ev| barra::mover(&ev, barra, medidas)
+            on:pointerleave=move |_| barra::parar(barra)
+        >
             {Secao::TODAS
                 .map(|s| {
                     let (nome, traco) = s.nome_e_traco();
