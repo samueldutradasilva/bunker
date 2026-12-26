@@ -68,36 +68,43 @@ avisar() {
   [ -n "$(who)" ] || systemctl --no-block restart getty@tty1
 }
 pacotes() { apt-get -q -y -o DPkg::Lock::Timeout=900 "$@"; }
-
-# O Debian pronto vem sem o programa que muda o teclado do console.
-if [ -n "$JANELAS" ] || ! command -v setupcon > /dev/null; then
-  if [ -n "$JANELAS" ]; then
-    avisar 'Instalando a area de trabalho. Leva uns 10 minutos.\nNao desligue: a tela muda sozinha quando acabar.\n\n'
-  else
-    avisar 'Preparando o teclado. Espere um minuto antes de entrar.\n\n'
-  fi
-  if ! { dpkg --configure -a && pacotes update && pacotes install console-setup $JANELAS; }; then
-    avisar 'Nao consegui terminar de preparar a maquina. Confira a internet.\nTento de novo quando ela for reiniciada.\n\n'
-    exit 1
-  fi
-fi
-
-cat > /etc/default/keyboard <<FIM
+instalar() { dpkg --configure -a && pacotes update && pacotes install "$@"; }
+desistir() {
+  avisar 'Nao consegui terminar de preparar a maquina. Confira a internet.\nTento de novo quando ela for reiniciada.\n\n'
+  exit 1
+}
+teclado() {
+  cat > /etc/default/keyboard <<FIM
 @TECLADO@
 XKBVARIANT=""
 XKBOPTIONS=""
 BACKSPACE="guess"
 FIM
-setupcon --force
-# A area de trabalho le o teclado daqui, e ele ja tinha sido lido ao ligar.
-udevadm trigger --subsystem-match=input --subsystem-match=block --action=change
-udevadm settle
+  setupcon --force
+}
+
+# O Debian pronto vem sem o programa que muda o teclado do console.
+if ! command -v setupcon > /dev/null; then
+  avisar 'Preparando o teclado. Espere um minuto antes de entrar.\n\n'
+  instalar console-setup || desistir
+fi
+teclado
+
+if [ -n "$JANELAS" ]; then
+  avisar 'Instalando a area de trabalho. Leva uns 10 minutos.\nNao desligue: ela reinicia sozinha e abre as janelas quando acabar.\n\n'
+  # Sem aspas: cada pacote e um argumento.
+  instalar $JANELAS || desistir
+  # A instalacao pode ter trocado o teclado pelo padrao dela.
+  teclado
+fi
 
 touch /var/lib/bunker-preparada
 if [ -n "$JANELAS" ]; then
   rm -f "$AVISO"
   systemctl set-default graphical.target
-  systemctl --no-block start graphical.target
+  # Quem entrou no console durante a instalacao tem uma sessao sem o que a area
+  # de trabalho precisa. Uma partida nova vale para todos.
+  systemctl --no-block reboot
 elif [ -e "$AVISO" ]; then
   avisar ''
   rm -f "$AVISO"
@@ -107,6 +114,23 @@ fi
 /// O Debian esconde os usuários na entrada; com uma conta só, mostrá-la poupa
 /// digitar.
 const ENTRADA: &str = "[Seat:*]\ngreeter-hide-users=false\n";
+
+/// A porta serial não conta o tamanho da janela: quem entra por ela pergunta ao
+/// terminal, uma vez, onde fica o último canto.
+const TAMANHO: &str = r#"if [ -n "$BASH_VERSION" ] && [ "$(tty)" = /dev/ttyS0 ]; then
+  export TERM=xterm-256color
+  printf '\0337\033[999;999H\033[6n\0338'
+  IFS='[;' read -rs -t 2 -d R _ bunker_l bunker_c
+  case "$bunker_l$bunker_c" in
+    '' | *[!0-9]*) ;;
+    *) stty rows "$bunker_l" cols "$bunker_c" ;;
+  esac
+  unset bunker_l bunker_c
+fi
+"#;
+
+/// Aviso do núcleo por cima do que o dono digita parece travamento.
+const CALADO: &str = "kernel.printk = 3 4 1 3\n";
 
 /// Sem isto, o disco do preparo aparece na área de trabalho.
 const ESCONDER: &str = "ENV{ID_FS_LABEL}==\"cidata\", ENV{UDISKS_IGNORE}=\"1\"\n";
@@ -152,11 +176,14 @@ pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
             { "path": "/etc/systemd/system/bunker-preparar.service", "content": SERVICO },
             { "path": "/etc/lightdm/lightdm.conf.d/50-bunker.conf", "content": ENTRADA },
             { "path": "/etc/udev/rules.d/90-bunker.rules", "content": ESCONDER },
+            { "path": "/etc/profile.d/bunker-terminal.sh", "content": TAMANHO },
+            { "path": "/etc/sysctl.d/90-bunker.conf", "content": CALADO },
         ],
         // Depois da primeira vez o cloud-init não tem mais o que fazer.
         // Desligado, ele não cria outra conta se o disco do preparo sumir.
         "runcmd": [
             ["touch", "/etc/cloud/cloud-init.disabled"],
+            ["sysctl", "-q", "-p", "/etc/sysctl.d/90-bunker.conf"],
             ["systemctl", "enable", "--now", "--no-block", "bunker-preparar.service"],
         ],
     });

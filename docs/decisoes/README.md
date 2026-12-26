@@ -28,4 +28,5 @@
 | 0024 | A tela da máquina é o noVNC, numa página à parte; o Bunker só passa os bytes | agente | 2026-12-25 | aceita | — |
 | 0025 | Tela inicial de atalhos, com barra embaixo, busca e folha de opções | usuário (arranjo e cores), agente (o resto) | 2026-12-25 | aceita | — |
 | 0026 | O fundo é escolhido entre desenhos prontos e faz parte do painel | usuário, por proposta do agente | 2026-12-25 | aceita | — |
-| 0027 | A máquina nasce de uma imagem oficial já instalada, com a conta, o teclado e, se o dono quiser, a área de trabalho | usuário (o quê), agente (como) | 2026-12-25 | proposta | — |
+| 0027 | A máquina nasce de uma imagem oficial já instalada, com a conta, o teclado e, se o dono quiser, a área de trabalho | usuário (o quê), agente (como) | 2026-12-25 | aceita | — |
+| 0028 | O terminal da máquina é a porta serial dela, como texto que dá para copiar | usuário (o quê), agente (como) | 2026-12-26 | proposta | — |
