@@ -72,3 +72,7 @@ Pôr um arquivo em `/etc/libvirt/hooks/network.d` com o `libvirtd` já de pé n�
 
 ## `HTTPServer` do Python trava numa rede sem DNS (2026-12-24)
 Ao abrir a porta, ele pergunta ao DNS o nome do endereço. Num `ip netns` isolado, isso demora mais que o teste, e o caso de controle dizia que a casa era inalcançável. Use `socketserver.ThreadingTCPServer` e espere a porta responder antes de testar.
+
+## Imagens de nuvem não vêm iguais ao sistema instalado
+
+O Debian 13 pronto não traz `console-setup` (o teclado do console não muda) nem a lista `/etc/locale.gen` preenchida (o `locale-gen` termina sem erro e sem gerar nada). O X lê o teclado do udev, e não do arquivo: depois de mudar `/etc/default/keyboard`, rode `udevadm trigger --subsystem-match=input --action=change`. E o libvirt troca as aspas do que guardamos em `<metadata>`: leia aceitando as duas.

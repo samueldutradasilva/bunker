@@ -2,8 +2,9 @@
 //!
 //! Aqui, a conferência: este servidor consegue ter máquinas, e com o
 //! isolamento de pé? Em `sistemas`, os sistemas para instalar nelas; em
-//! `virtuais`, as máquinas.
+//! `preparo`, a conta do dono num sistema pronto; em `virtuais`, as máquinas.
 
+mod preparo;
 pub mod sistemas;
 pub mod virsh_falso;
 pub mod virtuais;
@@ -114,8 +115,9 @@ impl Maquinas {
         self.rodar_ate("virsh", &args, espera).await
     }
 
+    /// Os programas que preparam o disco: com o servidor ocupado, gravar demora.
     async fn rodar(&self, programa: &str, args: &[&str]) -> Result<String, FalhaDoVirsh> {
-        self.rodar_ate(programa, args, ESPERA).await
+        self.rodar_ate(programa, args, ESPERA_LONGA).await
     }
 
     async fn rodar_ate(

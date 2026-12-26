@@ -39,6 +39,8 @@ Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede d
 
 Com o servidor pronto, o bloco lista os sistemas: Ubuntu Server e Debian. "Baixar" traz o arquivo do site oficial e confere se é igual ao publicado. Dá para fechar a página. "Cancelar" e "Apagar" liberam o espaço.
 
+O jeito mais fácil é baixar um sistema já instalado (Ubuntu ou Debian). Ao criar a máquina, escolha usuário, senha, teclado e se quer janelas. Ela liga pronta, e basta entrar com essa conta. Com janelas, a primeira vez leva uns 10 minutos e precisa de internet: a tela muda sozinha no fim. O Bunker não guarda a senha de um jeito que dê para ler depois. Os instaladores continuam logo abaixo, para fazer tudo à mão.
+
 Com um sistema baixado, aparece "Criar máquina". Escolha nome, memória, processadores e disco; a página diz os máximos, que deixam 2 GB para o servidor.
 
 "Abrir tela" mostra a máquina numa página nova. No computador, clique nela e digite. No celular, toque em "Teclado": aparecem as teclas que faltam nele, como Tab e as setas. Sair do Bunker fecha as telas abertas.

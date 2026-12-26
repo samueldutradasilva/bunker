@@ -1,6 +1,6 @@
 # 0026: O fundo é escolhido entre desenhos prontos e faz parte do painel
 
-- Status: proposta (vira aceita com o merge do PR)
+- Status: aceita (merge do PR 25, 2026-12-25)
 - Data: 2026-12-25
 - Decidido por: usuário, por proposta do agente
 - Relaciona: [0012](0012-integracao-agentica-no-bunker.md), [0025](0025-visual-novo.md)

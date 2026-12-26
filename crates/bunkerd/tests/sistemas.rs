@@ -84,6 +84,8 @@ fn sistema(versao: &str) -> Sistema {
         tamanho: ISO.len() as u64,
         sha256: SOMA.into(),
         enderecos: vec!["https://a.exemplo/x".into(), "https://b.exemplo/x".into()],
+        pronto: false,
+        janelas: vec![],
     }
 }
 

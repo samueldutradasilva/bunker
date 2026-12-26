@@ -6,7 +6,8 @@ on:
   pull_request:
     paths:
       - catalogo/sistemas.toml
-      - crates/bunkerd/src/maquinas/sistemas.rs
+      - crates/bunkerd/src/maquinas/**
+      - tests-maquinas/pronto.py
       - scripts/conferir-sistemas.py
       - .github/workflows/sistemas.yml
   schedule:
@@ -33,3 +34,51 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Baixa o Debian de verdade, com uma interrupção
         run: cargo test --release --locked -p bunkerd --test sistemas -- --ignored
+
+  # Do download ao uso, como o dono faz: cria a máquina, entra e desliga.
+  prontos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu-pronto, debian-pronto]
+        janelas: ["", janelas]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Prepara o servidor
+        run: |
+          [ -e /dev/kvm ] || { echo "::error::sem KVM neste computador"; exit 1; }
+          sudo groupadd --system bunker-dono
+          sudo useradd --system --home-dir /var/lib/bunker --no-create-home --shell /usr/sbin/nologin -G docker bunker
+          sudo bash scripts/preparar-maquinas.sh
+          sudo apt-get install -y -q --no-install-recommends python3-pil
+          cargo build --locked -p bunkerd
+          sudo install -m 0755 target/debug/bunkerd /usr/local/bin/
+          sudo mkdir -p /usr/local/share/bunker/interface
+          sudo cp -r catalogo /usr/local/share/bunker/
+          # A página não importa aqui, só a porta dela.
+          for a in index.html estilo.css inicio.js interface.js interface_bg.wasm tela.html tela.js novnc.js figtree.woff2; do sudo touch /usr/local/share/bunker/interface/$a; done
+          sudo install -m 0644 deploy/bunkerd.service /etc/systemd/system/
+          sudo systemctl daemon-reload
+          sudo systemctl start bunkerd
+          sleep 3
+          echo 'senha sintética de teste' | sudo -u bunker bunkerd --dados /var/lib/bunker senha
+      - name: Baixa, cria e usa
+        run: sudo python3 tests-maquinas/pronto.py ${{ matrix.sistema }} ${{ matrix.janelas }}
+      - name: A tela da máquina
+        if: always()
+        run: |
+          cd /tmp/telas || exit 0
+          for f in *.png; do echo "FOTO $f"; python3 -c "
+          import base64, io, sys
+          from PIL import Image
+          b = io.BytesIO(); Image.open(sys.argv[1]).save(b, 'JPEG', quality=60)
+          print(base64.b64encode(b.getvalue()).decode())" "$f"; done
+      - name: Se falhou, o que os serviços disseram
+        if: failure()
+        run: sudo journalctl -u bunkerd -u libvirtd --no-pager | tail -40

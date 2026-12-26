@@ -5,9 +5,11 @@
   python3 scripts/conferir-sistemas.py
 
 Falha se o SHA-256 ou o tamanho não bate, ou se nenhum endereço responde.
-Avisa quando há versão mais nova.
+Avisa quando há versão mais nova. O Debian não assina a lista das imagens
+prontas: ali vale a lista do site oficial, e a imagem é baixada e somada aqui.
 """
 
+import hashlib
 import re
 import subprocess
 import sys
@@ -46,7 +48,40 @@ def somas_assinadas(pasta, chaves, fim):
         return {nome.lstrip("*"): soma for soma, nome in linhas}
 
 
+def datas(pagina, padrao):
+    return sorted(set(re.findall(padrao, buscar(pagina).read().decode())))
+
+
+def conferir_pronto(s):
+    pasta, arquivo = s["enderecos"][0].rsplit("/", 1)
+    raiz = pasta.rsplit("/", 1)[0] + "/"
+    if s["id"] == "ubuntu-pronto":
+        soma = somas_assinadas(pasta + "/", f"{CHAVES}/ubuntu-cloudimage-keyring.gpg", ".gpg").get(arquivo)
+        tamanho = int(buscar(s["enderecos"][0], "HEAD").headers["Content-Length"])
+        novas = datas(raiz, r'href="release-(\d{8})/')
+    else:
+        oficiais = dict(reversed(l.split()) for l in buscar(f"{pasta}/SHA512SUMS").read().decode().splitlines())
+        somas, tamanho = (hashlib.sha256(), hashlib.sha512()), 0
+        with buscar(s["enderecos"][0]) as r:
+            while pedaco := r.read(1 << 20):
+                tamanho += len(pedaco)
+                for soma in somas:
+                    soma.update(pedaco)
+        if oficiais.get(arquivo) != somas[1].hexdigest():
+            sys.exit(f"não bate com a lista do Debian: {arquivo}")
+        soma = somas[0].hexdigest()
+        novas = [d.replace("-", ".") for d in datas(raiz, r'href="(\d{8}-\d+)/')]
+    if soma != s["sha256"] or tamanho != s["tamanho"]:
+        sys.exit(f"não bate: {s['enderecos'][0]}\noficial: {soma}, {tamanho} bytes")
+    print(f"ok  {s['enderecos'][0]}")
+    print(f"    no site: {novas[0]} a {novas[-1]}")
+    if novas[-1] > s["versao"]:
+        print(f"::warning::há imagem nova de {s['id']}: {novas[-1]}")
+
+
 def conferir(s):
+    if s.get("pronto"):
+        return conferir_pronto(s)
     chaves, fim, atual = DISTRIBUICOES[s["id"]]
     achou = False
     for endereco in s["enderecos"]:

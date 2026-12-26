@@ -1,6 +1,7 @@
 //! Criar, ligar e remover máquinas, com um `virsh` que só lembra delas.
 
 use bunker_core::api::{EstadoDaMaquina::*, ListaDeMaquinas, MaquinaVirtual, NovaMaquina};
+use bunker_core::api::{Preparo, Teclado};
 use bunkerd::maquinas::virsh_falso::VirshFalso;
 use bunkerd::maquinas::virtuais::{Acao, ErroMaquina, Servidor, Virtuais};
 use bunkerd::maquinas::{Maquinas, sistemas::Sistemas};
@@ -24,10 +25,12 @@ fn bancada() -> Bancada {
     }
     let lista =
         bunker_core::sistemas::ler(include_str!("../../../catalogo/sistemas.toml")).unwrap();
-    let debian = lista.iter().find(|s| s.id == "debian").unwrap();
-    let pasta = dados.path().join("sistemas/debian");
-    std::fs::create_dir_all(&pasta).unwrap();
-    std::fs::write(pasta.join(format!("{}.iso", debian.versao)), "iso").unwrap();
+    for (id, fim) in [("debian", "iso"), ("debian-pronto", "qcow2")] {
+        let s = lista.iter().find(|s| s.id == id).unwrap();
+        let pasta = dados.path().join("sistemas").join(id);
+        std::fs::create_dir_all(&pasta).unwrap();
+        std::fs::write(pasta.join(format!("{}.{fim}", s.versao)), "sistema").unwrap();
+    }
     let sistemas = Arc::new(Sistemas::new(lista, dados.path(), virsh.clone()));
     let maquinas = Arc::new(Maquinas::new(virsh.clone()).com_sinais_em(dados.path()));
     let v = Virtuais::new(maquinas, sistemas, dados.path()).com_servidor(|_| {
@@ -47,6 +50,20 @@ fn nova(nome: &str) -> NovaMaquina {
         memoria_gb: 2,
         processadores: 2,
         disco_gb: 20,
+        preparo: None,
+    }
+}
+
+fn pronta(nome: &str) -> NovaMaquina {
+    NovaMaquina {
+        sistema: "debian-pronto".into(),
+        preparo: Some(Preparo {
+            usuario: "samuel".into(),
+            senha: "segredo de teste".into(),
+            teclado: Teclado::Abnt2,
+            janelas: false,
+        }),
+        ..nova(nome)
     }
 }
 
@@ -81,7 +98,7 @@ async fn cria_liga_e_le_de_volta() {
         (m.memoria_gb, m.processadores, m.disco_gb, m.estado),
         (2, 2, 20, Ligada)
     );
-    assert!(m.sistema.starts_with("Debian 13"), "{}", m.sistema);
+    assert!(m.sistema.contains("Debian 13"), "{}", m.sistema);
     assert_eq!(b.pediu(" start bunker-casa"), 1);
     assert_eq!(
         b.v.criar(nova("casa")).await,
@@ -254,4 +271,63 @@ async fn libvirt_que_recusa_nao_deixa_resto() {
         "{erro}"
     );
     assert_eq!(b.maquina("casa").await.estado, Desligada);
+}
+
+#[tokio::test]
+async fn sistema_pronto_nasce_com_a_conta_do_dono() {
+    let b = bancada();
+    b.v.criar(pronta("casa")).await.unwrap();
+    let m = b.maquina("casa").await;
+    assert_eq!((m.sistema.as_str(), m.estado), ("Debian 13", Ligada));
+    assert_eq!(m.teclado, Some(Teclado::Abnt2));
+    assert_eq!(b.pediu("qemu-img resize"), 1);
+    assert_eq!(b.pediu("qemu-img create"), 0);
+
+    let pasta = b.dados.path().join("maquinas/casa");
+    let preparo = std::fs::read_to_string(pasta.join("preparo.iso")).unwrap();
+    assert!(preparo.contains("\"name\": \"samuel\""), "{preparo}");
+    let xml = std::fs::read_to_string(pasta.join("maquina.xml")).unwrap();
+    assert!(xml.contains("casa/preparo.iso'"), "{xml}");
+    // A senha não fica em arquivo nem passa por linha de comando.
+    for item in std::fs::read_dir(&pasta).unwrap() {
+        let item = item.unwrap().path();
+        assert!(!item.ends_with("user-data") && !item.ends_with("meta-data"));
+        assert!(!std::fs::read_to_string(&item).unwrap().contains("segredo"));
+    }
+    assert_eq!(b.pediu("segredo"), 0);
+
+    // A que usa o instalador não tem teclado conhecido.
+    b.v.agir("casa", Acao::Forcar).await.unwrap();
+    b.v.criar(nova("outra")).await.unwrap();
+    assert_eq!(b.maquina("outra").await.teclado, None);
+}
+
+#[tokio::test]
+async fn conta_que_nao_serve_nao_cria_nada() {
+    let b = bancada();
+    let mudar = |f: fn(&mut NovaMaquina)| {
+        let mut p = pronta("casa");
+        f(&mut p);
+        p
+    };
+    for ruim in [
+        mudar(|n| n.preparo = None),
+        mudar(|n| n.sistema = "debian".into()),
+        mudar(|n| n.preparo.as_mut().unwrap().usuario = "root".into()),
+        mudar(|n| n.preparo.as_mut().unwrap().senha = "curta".into()),
+        mudar(|n| {
+            n.preparo.as_mut().unwrap().janelas = true;
+            n.memoria_gb = 1;
+        }),
+        mudar(|n| {
+            n.preparo.as_mut().unwrap().janelas = true;
+            n.disco_gb = 9;
+        }),
+    ] {
+        assert!(b.v.criar(ruim.clone()).await.is_err(), "{ruim:?}");
+    }
+    assert_eq!(b.pediu("qemu-img") + b.pediu("define"), 0);
+    *b.virsh.falhar_quando.lock().unwrap() = Some("xorriso".into());
+    assert!(b.v.criar(pronta("casa")).await.is_err());
+    assert!(!b.dados.path().join("maquinas/casa").exists());
 }

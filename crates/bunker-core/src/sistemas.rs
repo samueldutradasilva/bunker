@@ -19,6 +19,24 @@ pub struct Sistema {
     pub sha256: String,
     /// Na ordem de tentar.
     pub enderecos: Vec<String>,
+    /// Já instalado, à espera da conta do dono. Senão, é um instalador.
+    #[serde(default)]
+    pub pronto: bool,
+    /// Pacotes da área de trabalho, para um sistema pronto.
+    #[serde(default)]
+    pub janelas: Vec<String>,
+}
+
+impl Sistema {
+    /// Como o dono o vê. A versão de um sistema pronto é só a data em que a
+    /// imagem foi feita.
+    pub fn rotulo(&self) -> String {
+        if self.pronto {
+            self.nome.clone()
+        } else {
+            format!("{} {}", self.nome, self.versao)
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -66,6 +84,12 @@ fn conferir(s: &Sistema) -> Result<(), &'static str> {
     if s.enderecos.is_empty() || s.enderecos.iter().any(|e| !e.starts_with("https://")) {
         return Err("os endereços precisam começar com https://");
     }
+    if s.janelas.iter().any(|p| !so(p, '-')) {
+        return Err("pacote só pode ter letras minúsculas, números e hífen");
+    }
+    if s.pronto == s.janelas.is_empty() {
+        return Err("janelas são só para sistema pronto, e ele precisa delas");
+    }
     Ok(())
 }
 
@@ -87,7 +111,7 @@ enderecos = ["https://exemplo.org/a.iso"]
     fn a_lista_do_repositorio_e_valida() {
         let lista = ler(include_str!("../../../catalogo/sistemas.toml")).unwrap();
         let ids: Vec<&str> = lista.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["ubuntu", "debian"]);
+        assert_eq!(ids, ["ubuntu-pronto", "debian-pronto", "ubuntu", "debian"]);
     }
 
     #[test]
@@ -107,11 +131,18 @@ enderecos = ["https://exemplo.org/a.iso"]
             ("tamanho = 10", "tamanho = 0"),
             ("tamanho = 10", "tamanho = 99999999999"),
             ("nome =", "outro = 1\nnome ="),
+            ("nome =", "pronto = true\nnome ="),
+            ("nome =", "janelas = [\"xfce4\"]\nnome ="),
+            ("nome =", "pronto = true\njanelas = [\"a; reboot\"]\nnome ="),
+            ("nome =", "pronto = true\njanelas = [\"-y\"]\nnome ="),
         ] {
             let ruim = BOM.replace(de, para);
             assert_ne!(ruim, BOM);
             assert!(ler(&ruim).is_err(), "{de} → {para}");
         }
+        let pronto = BOM.replace("nome =", "pronto = true\njanelas = [\"xfce4\"]\nnome =");
+        assert_eq!(ler(&pronto).unwrap()[0].rotulo(), "Debian");
+        assert_eq!(ler(BOM).unwrap()[0].rotulo(), "Debian 13.8.0");
         assert!(ler(&BOM.repeat(2)).unwrap_err().contains("repetido"));
     }
 }

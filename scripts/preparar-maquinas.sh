@@ -29,7 +29,7 @@ fi
 
 echo "== QEMU e libvirt"
 faltam=()
-for pacote in qemu-system-x86 qemu-utils libvirt-daemon-system libvirt-clients dnsmasq-base iptables nftables acl; do
+for pacote in qemu-system-x86 qemu-utils libvirt-daemon-system libvirt-clients dnsmasq-base iptables nftables acl xorriso; do
   dpkg-query -W -f='${Status}' "$pacote" 2>/dev/null | grep -q 'ok installed' || faltam+=("$pacote")
 done
 if (( ${#faltam[@]} )); then

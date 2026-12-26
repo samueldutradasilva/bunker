@@ -1,0 +1,231 @@
+//! O preparo de um sistema pronto (decisão 0027): a conta do dono, o teclado,
+//! o idioma e, se ele quis, a área de trabalho.
+//!
+//! Quem aplica é o cloud-init, que já vem nas imagens. Ele lê YAML, e JSON é
+//! YAML: escrever em JSON não deixa um texto do dono virar outra instrução.
+
+use bunker_core::api::{Preparo, Teclado};
+use serde_json::json;
+
+/// Contas e grupos que o Linux já tem ou que ganham poder com esse nome.
+const RESERVADOS: &str = "root daemon bin sys sync games man lp mail news uucp proxy www-data \
+    backup list irc nobody nogroup adm tty disk kmem dialout fax voice cdrom floppy tape sudo \
+    audio dip operator src shadow utmp video sasl plugdev staff users input sgx kvm render \
+    crontab messagebus syslog sshd uuidd tcpdump landscape polkitd pollinate tss usbmux lxd \
+    docker admin wheel netdev lightdm avahi colord pulse rtkit saned geoclue dnsmasq \
+    fwupd-refresh dhcpcd cloud-init";
+
+pub fn conferir(p: &Preparo) -> Result<(), &'static str> {
+    let u = &p.usuario;
+    if !((1..=30).contains(&u.len())
+        && u.starts_with(|c: char| c.is_ascii_lowercase())
+        && u.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+    {
+        return Err(
+            "o usuário precisa ter de 1 a 30 letras minúsculas sem acento, números ou hífens, e começar com letra",
+        );
+    }
+    if u.starts_with("systemd-") || RESERVADOS.split_whitespace().any(|r| r == u) {
+        return Err("esse usuário já é do próprio Linux; escolha outro");
+    }
+    // Um acento na senha depende do teclado e pode trancar o dono do lado de fora.
+    if !(8..=72).contains(&p.senha.len()) || !p.senha.chars().all(|c| (' '..='~').contains(&c)) {
+        return Err("a senha precisa ter de 8 a 72 letras, números ou símbolos, sem acento");
+    }
+    Ok(())
+}
+
+/// O que precisa de internet é um serviço da máquina, e não um passo do
+/// cloud-init: se ela for desligada no meio ou estiver sem rede, tenta de novo
+/// ao ligar.
+const SERVICO: &str = "[Unit]
+Description=Teclado e área de trabalho pedidos no Bunker
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/bunker-preparada
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bunker-preparar
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target
+";
+
+/// `JANELAS` e `TECLADO` são trocados em `descrever`. Os avisos vão sem acento
+/// porque aparecem antes de o console saber desenhá-los.
+const PREPARAR: &str = r#"#!/bin/sh
+export DEBIAN_FRONTEND=noninteractive
+JANELAS="@JANELAS@"
+AVISO=/etc/issue.d/bunker.issue
+
+avisar() {
+  mkdir -p /etc/issue.d
+  printf "$1" > "$AVISO"
+  # Mostra o aviso, se ninguem entrou ainda.
+  [ -n "$(who)" ] || systemctl --no-block restart getty@tty1
+}
+pacotes() { apt-get -q -y -o DPkg::Lock::Timeout=900 "$@"; }
+
+# O Debian pronto vem sem o programa que muda o teclado do console.
+if [ -n "$JANELAS" ] || ! command -v setupcon > /dev/null; then
+  if [ -n "$JANELAS" ]; then
+    avisar 'Instalando a area de trabalho. Leva uns 10 minutos.\nNao desligue: a tela muda sozinha quando acabar.\n\n'
+  else
+    avisar 'Preparando o teclado. Espere um minuto antes de entrar.\n\n'
+  fi
+  if ! { dpkg --configure -a && pacotes update && pacotes install console-setup $JANELAS; }; then
+    avisar 'Nao consegui terminar de preparar a maquina. Confira a internet.\nTento de novo quando ela for reiniciada.\n\n'
+    exit 1
+  fi
+fi
+
+cat > /etc/default/keyboard <<FIM
+@TECLADO@
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+FIM
+setupcon --force
+# A area de trabalho le o teclado daqui, e ele ja tinha sido lido ao ligar.
+udevadm trigger --subsystem-match=input --subsystem-match=block --action=change
+udevadm settle
+
+touch /var/lib/bunker-preparada
+if [ -n "$JANELAS" ]; then
+  rm -f "$AVISO"
+  systemctl set-default graphical.target
+  systemctl --no-block start graphical.target
+elif [ -e "$AVISO" ]; then
+  avisar ''
+  rm -f "$AVISO"
+fi
+"#;
+
+/// O Debian esconde os usuários na entrada; com uma conta só, mostrá-la poupa
+/// digitar.
+const ENTRADA: &str = "[Seat:*]\ngreeter-hide-users=false\n";
+
+/// Sem isto, o disco do preparo aparece na área de trabalho.
+const ESCONDER: &str = "ENV{ID_FS_LABEL}==\"cidata\", ENV{UDISKS_IGNORE}=\"1\"\n";
+
+/// O `user-data` do cloud-init.
+pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
+    let embaralhada = sha_crypt::sha512_simple(
+        &p.senha,
+        &sha_crypt::Sha512Params::new(200_000).expect("dentro do que o formato aceita"),
+    )
+    .expect("o sorteio do sistema não falha");
+    let (layout, modelo) = match p.teclado {
+        Teclado::Abnt2 => ("br", "abnt2"),
+        Teclado::Americano => ("us", "pc105"),
+    };
+    let janelas = if p.janelas {
+        janelas.join(" ")
+    } else {
+        String::new()
+    };
+    let preparar = PREPARAR.replace("@JANELAS@", &janelas).replace(
+        "@TECLADO@",
+        &format!("XKBLAYOUT=\"{layout}\"\nXKBMODEL=\"{modelo}\""),
+    );
+    let tudo = json!({
+        "hostname": maquina,
+        "manage_etc_hosts": "localhost",
+        "locale": "pt_BR.UTF-8",
+        "timezone": "America/Sao_Paulo",
+        // No Debian, o idioma só é gerado se já estiver nesta lista.
+        "bootcmd": ["grep -qs '^pt_BR.UTF-8' /etc/locale.gen || echo 'pt_BR.UTF-8 UTF-8' >> /etc/locale.gen"],
+        "users": [{
+            "name": p.usuario,
+            "gecos": p.usuario,
+            "groups": ["sudo"],
+            "shell": "/bin/bash",
+            "lock_passwd": false,
+            "passwd": embaralhada,
+        }],
+        "ssh_pwauth": false,
+        "write_files": [
+            { "path": "/usr/local/sbin/bunker-preparar", "permissions": "0755", "content": preparar },
+            { "path": "/etc/systemd/system/bunker-preparar.service", "content": SERVICO },
+            { "path": "/etc/lightdm/lightdm.conf.d/50-bunker.conf", "content": ENTRADA },
+            { "path": "/etc/udev/rules.d/90-bunker.rules", "content": ESCONDER },
+        ],
+        // Depois da primeira vez o cloud-init não tem mais o que fazer.
+        // Desligado, ele não cria outra conta se o disco do preparo sumir.
+        "runcmd": [
+            ["touch", "/etc/cloud/cloud-init.disabled"],
+            ["systemctl", "enable", "--now", "--no-block", "bunker-preparar.service"],
+        ],
+    });
+    format!("#cloud-config\n{tudo:#}\n")
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn preparo(usuario: &str, senha: &str) -> Preparo {
+        Preparo {
+            usuario: usuario.into(),
+            senha: senha.into(),
+            teclado: Teclado::Abnt2,
+            janelas: false,
+        }
+    }
+
+    #[test]
+    fn recusa_conta_que_nao_serviria() {
+        assert_eq!(conferir(&preparo("samuel", "a'b\"c: {}\\ #")), Ok(()));
+        for ruim in [
+            "",
+            "Samuel",
+            "1a",
+            "-a",
+            "a b",
+            "a:b",
+            "é",
+            "a\n",
+            "root",
+            "sudo",
+            "admin",
+            "systemd-network",
+        ] {
+            assert!(
+                conferir(&preparo(ruim, "senha de teste")).is_err(),
+                "{ruim:?}"
+            );
+        }
+        for ruim in ["", "curta77", "com acentó", "duas\nlinhas", &"a".repeat(73)] {
+            assert!(conferir(&preparo("a", ruim)).is_err(), "{ruim:?}");
+        }
+    }
+
+    #[test]
+    fn a_senha_so_sai_embaralhada() {
+        let mut p = preparo("samuel", "segredo de teste");
+        assert!(!format!("{p:?}").contains("segredo"));
+        let texto = descrever("casa", &p, &[]);
+        assert!(!texto.contains("segredo"));
+        let lido: serde_json::Value =
+            serde_json::from_str(texto.strip_prefix("#cloud-config\n").unwrap()).unwrap();
+        let guardada = lido["users"][0]["passwd"].as_str().unwrap();
+        assert!(sha_crypt::sha512_check("segredo de teste", guardada).is_ok());
+        assert!(sha_crypt::sha512_check("outra senha", guardada).is_err());
+        assert_eq!(lido["hostname"], "casa");
+        let roteiro = |texto: &str| -> String {
+            let v: serde_json::Value =
+                serde_json::from_str(texto.strip_prefix("#cloud-config\n").unwrap()).unwrap();
+            v["write_files"][0]["content"].as_str().unwrap().into()
+        };
+        assert!(roteiro(&texto).contains("\nXKBLAYOUT=\"br\"\nXKBMODEL=\"abnt2\"\n"));
+        assert!(roteiro(&texto).contains("\nJANELAS=\"\"\n"));
+
+        p.janelas = true;
+        let texto = descrever("casa", &p, &["xfce4".into(), "lightdm".into()]);
+        assert!(roteiro(&texto).contains("\nJANELAS=\"xfce4 lightdm\"\n"));
+        assert!(!roteiro(&texto).contains("@JANELAS@") && !roteiro(&texto).contains("@TECLADO@"));
+    }
+}

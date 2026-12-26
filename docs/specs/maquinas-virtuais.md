@@ -2,7 +2,7 @@
 
 - Status: aceita
 - Data: 2026-12-24
-- Decisões: [0004](../decisoes/0004-compose-cli-e-libvirt.md), [0019](../decisoes/0019-rede-das-maquinas.md), [0020](../decisoes/0020-como-guardar-as-maquinas.md), [0021](../decisoes/0021-isolamento-sempre-conferido.md), [0022](../decisoes/0022-baixar-sistemas.md), [0023](../decisoes/0023-ciclo-das-maquinas.md), [0024](../decisoes/0024-tela-no-navegador.md)
+- Decisões: [0004](../decisoes/0004-compose-cli-e-libvirt.md), [0019](../decisoes/0019-rede-das-maquinas.md), [0020](../decisoes/0020-como-guardar-as-maquinas.md), [0021](../decisoes/0021-isolamento-sempre-conferido.md), [0022](../decisoes/0022-baixar-sistemas.md), [0023](../decisoes/0023-ciclo-das-maquinas.md), [0024](../decisoes/0024-tela-no-navegador.md), [0027](../decisoes/0027-sistema-pronto.md)
 
 ## Problema
 Alguns programas não cabem num contêiner: um Windows, um Linux inteiro para experimentar, ou um agente que o dono não quer perto dos outros apps. Hoje isso exige outro computador ou o painel do Umbrel.
@@ -24,7 +24,7 @@ Uma parte "Máquinas" no Bunker. O dono escolhe um sistema da lista, diz quanto 
 
 ## Decisões de implementação
 - **Disponibilidade.** Ao abrir a tela, o Bunker confere o KVM, o libvirt, a rede `bunker` e a regra de isolamento. Faltou algo, mostra o quê e não oferece criar.
-- **Lista de sistemas.** Arquivo no catálogo, com nome, endereço HTTPS, tamanho e SHA-256. Começa com Ubuntu Server 26.04 e Debian 13. O dono não digita endereço.
+- **Lista de sistemas.** Arquivo no catálogo, com nome, endereço HTTPS, tamanho e SHA-256. Começa com Ubuntu Server 26.04 e Debian 13. O dono não digita endereço. Desde a decisão 0027, os dois também vêm já instalados, e os instaladores ficam para quem quer fazer à mão.
 - **Operações longas.** Baixar ISO e criar disco usam o mecanismo da decisão 0016, com progresso.
 - **Limites.** A soma da memória das máquinas ligadas deixa 2 GB livres para o servidor. O disco cresce com o uso, mas o tamanho pedido precisa caber no espaço livre.
 - **Tela.** noVNC servido pelo próprio Bunker, com versão e SHA-256 fixos. Uma conexão WebSocket, com a sessão da interface e a mesma conferência de origem, liga o navegador ao socket da máquina. Ela cai quando a sessão acaba.
