@@ -7,6 +7,7 @@ use bunker_core::api::{
 use bunker_core::manifesto::Permissao;
 use bunker_core::painel::Painel;
 use gloo_net::http::{Request, Response};
+use leptos::prelude::{document, window};
 
 #[derive(Clone, PartialEq)]
 pub enum Falha {
@@ -15,8 +16,23 @@ pub enum Falha {
     Mensagem(String),
 }
 
+/// O Bunker foi atualizado com a página aberta: carrega a nova, a não ser que o
+/// dono esteja no meio de um formulário ou de uma pergunta. Aí fica para depois.
+fn conferir_versao(r: &Response) {
+    thread_local!(static VISTA: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) });
+    let Some(agora) = r.headers().get("x-bunker-pagina") else {
+        return;
+    };
+    let mudou = VISTA.with_borrow_mut(|v| *v.get_or_insert_with(|| agora.clone()) != agora);
+    let ocupada = "form, dialog[open], input:focus, textarea:focus";
+    if mudou && matches!(document().query_selector(ocupada), Ok(None)) {
+        let _ = window().location().reload();
+    }
+}
+
 async fn conferir(r: Result<Response, gloo_net::Error>) -> Result<Response, Falha> {
     let r = r.map_err(|_| Falha::Mensagem("O Bunker não respondeu. Confira a conexão.".into()))?;
+    conferir_versao(&r);
     if r.ok() {
         return Ok(r);
     }

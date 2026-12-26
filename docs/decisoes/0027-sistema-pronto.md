@@ -1,6 +1,6 @@
 # 0027: A máquina nasce com o sistema já instalado
 
-- Status: proposta
+- Status: aceita (merge do PR 26, 2026-12-26)
 - Data: 2026-12-25
 - Decidido por: usuário (mais fácil que o instalador; escolher entre texto e janelas), agente (como)
 - Relaciona: [0022](0022-baixar-sistemas.md), [0023](0023-ciclo-das-maquinas.md), [0024](0024-tela-no-navegador.md)

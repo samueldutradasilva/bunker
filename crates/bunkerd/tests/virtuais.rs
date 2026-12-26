@@ -331,3 +331,30 @@ async fn conta_que_nao_serve_nao_cria_nada() {
     assert!(b.v.criar(pronta("casa")).await.is_err());
     assert!(!b.dados.path().join("maquinas/casa").exists());
 }
+
+#[tokio::test]
+async fn maquina_preparada_antes_do_terminal_o_ganha_ao_ligar() {
+    let b = bancada();
+    b.v.criar(pronta("casa")).await.unwrap();
+    let arquivo = b.dados.path().join("maquinas/casa/maquina.xml");
+    let nova = std::fs::read_to_string(&arquivo).unwrap();
+    assert_eq!(nova.matches("casa/serie.sock").count(), 1, "{nova}");
+
+    // Como era antes: sem a porta serial.
+    let antiga: Vec<&str> = nova.lines().filter(|l| !l.contains("<serial")).collect();
+    b.virsh.por("bunker-casa", &antiga.join("\n"), 5);
+    for _ in 0..2 {
+        b.v.agir("casa", Acao::Ligar).await.unwrap();
+        let xml = b.virsh.maquinas.lock().unwrap()["bunker-casa"].xml.clone();
+        assert_eq!(xml.matches("casa/serie.sock").count(), 1, "{xml}");
+        assert!(b.v.soquete_do_terminal("casa").await.is_ok());
+        b.v.agir("casa", Acao::Forcar).await.unwrap();
+    }
+
+    // A instalada à mão não muda.
+    b.v.criar(self::nova("outra")).await.unwrap();
+    b.v.agir("outra", Acao::Forcar).await.unwrap();
+    b.v.agir("outra", Acao::Ligar).await.unwrap();
+    let xml = b.virsh.maquinas.lock().unwrap()["bunker-outra"].xml.clone();
+    assert!(!xml.contains("<serial"), "{xml}");
+}

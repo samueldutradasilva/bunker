@@ -62,7 +62,7 @@ jobs:
           sudo mkdir -p /usr/local/share/bunker/interface
           sudo cp -r catalogo /usr/local/share/bunker/
           # A página não importa aqui, só a porta dela.
-          for a in index.html estilo.css inicio.js interface.js interface_bg.wasm tela.html tela.js novnc.js figtree.woff2; do sudo touch /usr/local/share/bunker/interface/$a; done
+          for a in index.html estilo.css inicio.js interface.js interface_bg.wasm tela.html tela.js novnc.js figtree.woff2 terminal.html terminal.js colar.js xterm.js xterm.css; do sudo touch /usr/local/share/bunker/interface/$a; done
           sudo install -m 0644 deploy/bunkerd.service /etc/systemd/system/
           sudo systemctl daemon-reload
           sudo systemctl start bunkerd

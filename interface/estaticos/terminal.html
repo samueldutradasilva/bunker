@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <title>Terminal da máquina</title>
+    <link rel="stylesheet" href="/xterm.css" />
+    <link rel="stylesheet" href="/estilo.css" />
+    <script type="module" src="/terminal.js"></script>
+  </head>
+  <body class="tela">
+    <header>
+      <h1 id="nome">Máquina</h1>
+      <div class="botoes">
+        <button class="leve" id="copiar">Copiar tudo</button>
+        <button class="leve" id="colar">Colar</button>
+      </div>
+      <div class="botoes" id="teclas">
+        <button class="leve" data-manda="&#13;">Enter</button>
+        <button class="leve" data-manda="&#3;" title="Interrompe o comando">Ctrl+C</button>
+        <button class="leve" data-manda="&#9;">Tab</button>
+        <button class="leve" data-manda="&#27;">Esc</button>
+        <button class="leve" data-manda="&#27;[A" aria-label="Seta para cima">↑</button>
+        <button class="leve" data-manda="&#27;[B" aria-label="Seta para baixo">↓</button>
+        <button class="leve" data-manda="&#27;[D" aria-label="Seta para a esquerda">←</button>
+        <button class="leve" data-manda="&#27;[C" aria-label="Seta para a direita">→</button>
+      </div>
+    </header>
+    <main>
+      <p id="aviso" role="status">Conectando…</p>
+      <button id="religar" hidden>Conectar de novo</button>
+      <div id="terminal"></div>
+    </main>
+    <noscript>O terminal precisa de JavaScript.</noscript>
+  </body>
+</html>

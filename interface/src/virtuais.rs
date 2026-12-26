@@ -105,7 +105,8 @@ pub fn Virtuais(p: Pedidos, sistemas: RwSignal<Vec<SistemaDisponivel>>) -> impl 
     let criando = RwSignal::new(false);
     let pode_criar = move || !prontos.with(Vec::is_empty) && p.lista.with(Option::is_some);
     view! {
-        <p class="erro" role="alert">{p.erro}</p>
+        // Com a ficha aberta, quem mostra o erro é ela.
+        <p class="erro" role="alert">{move || (!criando.get()).then(|| p.erro.get())}</p>
         <Show when=move || p.lista.with(|l| l.as_ref().is_some_and(|l| l.maquinas.is_empty()))>
             <p class="suave">
                 {move || {
@@ -144,6 +145,53 @@ pub fn Virtuais(p: Pedidos, sistemas: RwSignal<Vec<SistemaDisponivel>>) -> impl 
     }
 }
 
+/// De que campo da ficha o servidor está falando.
+fn campo_do_erro(erro: &str) -> &'static str {
+    if erro.starts_with("o nome") {
+        "nome"
+    } else if erro.starts_with("o usuário") || erro.starts_with("esse usuário") {
+        "usuario"
+    } else if erro.starts_with("a senha") {
+        "senha"
+    } else {
+        ""
+    }
+}
+
+/// Deixa o que foi escrito do jeito que a máquina aceita: "Minha Casa" vira
+/// "minha-casa". O hífen do fim só sai quando o dono termina de escrever.
+fn arrumar_nome(ev: &leptos::ev::Event, terminou: bool) -> String {
+    let limpo: String = event_target_value(ev)
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            'a'..='z' | '0'..='9' => Some(c),
+            ' ' | '-' | '_' | '.' => Some('-'),
+            'á' | 'à' | 'â' | 'ã' | 'ä' => Some('a'),
+            'é' | 'è' | 'ê' | 'ë' => Some('e'),
+            'í' | 'ì' | 'î' | 'ï' => Some('i'),
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => Some('o'),
+            'ú' | 'ù' | 'û' | 'ü' => Some('u'),
+            'ç' => Some('c'),
+            'ñ' => Some('n'),
+            _ => None,
+        })
+        .collect();
+    let limpo = limpo.trim_start_matches(|c: char| !c.is_ascii_lowercase());
+    let limpo = if terminou {
+        limpo.trim_end_matches('-')
+    } else {
+        limpo
+    };
+    // O sinal pode já ter este valor, e aí não mexe no campo. Mexer à toa
+    // levaria o cursor para o fim.
+    let campo = event_target::<leptos::web_sys::HtmlInputElement>(ev);
+    if campo.value() != limpo {
+        campo.set_value(limpo);
+    }
+    limpo.into()
+}
+
 #[component]
 fn Criar(p: Pedidos, prontos: Vec<SistemaDisponivel>, aberto: RwSignal<bool>) -> impl IntoView {
     let limites = p.lista.with_untracked(|l| {
@@ -175,6 +223,15 @@ fn Criar(p: Pedidos, prontos: Vec<SistemaDisponivel>, aberto: RwSignal<bool>) ->
     let memoria = ate(2, limites.memoria_gb);
     let processadores = ate(2, limites.processadores);
     let disco = ate(20, limites.disco_gb);
+    // O erro do servidor aparece junto do campo de que ele fala.
+    let erro = p.erro;
+    let sobre = move |campo: &'static str| {
+        move || {
+            erro.get()
+                .filter(|e| campo_do_erro(e) == campo)
+                .map(|e| view! { <p class="erro" role="alert">{e}</p> })
+        }
+    };
     let enviar = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         // Vazio ou estranho vira 0, que o servidor recusa dizendo os limites.
@@ -216,8 +273,11 @@ fn Criar(p: Pedidos, prontos: Vec<SistemaDisponivel>, aberto: RwSignal<bool>) ->
                 autocomplete="off"
                 autocapitalize="none"
                 spellcheck="false"
-                bind:value=nome
+                prop:value=nome
+                on:input=move |ev| nome.set(arrumar_nome(&ev, false))
+                on:change=move |ev| nome.set(arrumar_nome(&ev, true))
             />
+            {sobre("nome")}
             <label for="maquina-sistema">"Sistema"</label>
             <select id="maquina-sistema" bind:value=sistema>
                 {prontos
@@ -243,8 +303,11 @@ fn Criar(p: Pedidos, prontos: Vec<SistemaDisponivel>, aberto: RwSignal<bool>) ->
                     autocomplete="off"
                     autocapitalize="none"
                     spellcheck="false"
-                    bind:value=usuario
+                    prop:value=usuario
+                    on:input=move |ev| usuario.set(arrumar_nome(&ev, false))
+                    on:change=move |ev| usuario.set(arrumar_nome(&ev, true))
                 />
+                {sobre("usuario")}
                 <label for="maquina-senha">"Senha (8 ou mais, sem acento)"</label>
                 <input
                     id="maquina-senha"
@@ -255,6 +318,7 @@ fn Criar(p: Pedidos, prontos: Vec<SistemaDisponivel>, aberto: RwSignal<bool>) ->
                     spellcheck="false"
                     bind:value=senha
                 />
+                {sobre("senha")}
                 <label class="escolha">
                     <input type="checkbox" bind:checked=mostrar />
                     "Mostrar a senha"
@@ -265,10 +329,27 @@ fn Criar(p: Pedidos, prontos: Vec<SistemaDisponivel>, aberto: RwSignal<bool>) ->
                     <option value="abnt2">"Brasileiro (tem a tecla ç)"</option>
                     <option value="americano">"Americano"</option>
                 </select>
-                <label class="escolha">
-                    <input type="checkbox" bind:checked=janelas />
-                    "Com janelas e mouse"
-                </label>
+                <fieldset class="modo">
+                    <legend>"Como você vai usar"</legend>
+                    <label>
+                        <input
+                            type="radio"
+                            name="maquina-modo"
+                            prop:checked=move || !janelas.get()
+                            on:change=move |_| janelas.set(false)
+                        />
+                        "Só texto"
+                    </label>
+                    <label>
+                        <input
+                            type="radio"
+                            name="maquina-modo"
+                            prop:checked=janelas
+                            on:change=move |_| janelas.set(true)
+                        />
+                        "Com janelas e mouse"
+                    </label>
+                </fieldset>
                 <p class="suave">
                     {move || {
                         if janelas.get() {
@@ -303,6 +384,7 @@ fn Criar(p: Pedidos, prontos: Vec<SistemaDisponivel>, aberto: RwSignal<bool>) ->
             <p class="suave">
                 "O disco cresce conforme o uso. A máquina navega na internet, mas não alcança os aparelhos da sua casa."
             </p>
+            {sobre("")}
             <div class="botoes">
                 <button type="submit" disabled=p.ocupado>
                     {move || if p.ocupado.get() { "Criando…" } else { "Criar e ligar" }}
@@ -371,6 +453,21 @@ fn Dados(m: MaquinaVirtual, p: Pedidos, removendo: RwSignal<bool>) -> impl IntoV
                 >
                     "Abrir tela"
                 </a>
+                {m.teclado
+                    .is_some()
+                    .then(|| {
+                        view! {
+                            <a
+                                class="botao leve"
+                                href=format!("/terminal.html#{}", m.nome)
+                                target="_blank"
+                                rel="noopener"
+                                aria-label=format!("Abrir o terminal de {}", m.nome)
+                            >
+                                "Terminal"
+                            </a>
+                        }
+                    })}
                 {botao("desligar", "Desligar", true)} {botao("reiniciar", "Reiniciar", true)} {forcar()} }
                 .into_any(),
         ),

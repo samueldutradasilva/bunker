@@ -1,6 +1,7 @@
 // A tela de uma máquina: o noVNC ligado ao Bunker por WebSocket.
 // O nome vem depois do # no endereço, que o navegador não manda a ninguém.
 import RFB from "/novnc.js";
+import { colarDoNavegador, colarTexto } from "/colar.js";
 
 const $ = (id) => document.getElementById(id);
 const nome = decodeURIComponent(location.hash.slice(1));
@@ -147,6 +148,21 @@ campo.addEventListener("input", (ev) => {
   antes = agora;
   // No meio de uma palavra sugerida, mexer no campo confunde o teclado.
   if (!ev.isComposing && (agora.length > 200 || agora.length < 10)) encher();
+});
+
+// Um caractere por vez, com pausa: a fila de teclas da máquina é curta, e o que
+// não cabe nela se perde.
+async function digitar(texto) {
+  rfb?.focus();
+  for (const c of texto) {
+    escrever(c);
+    await new Promise((r) => setTimeout(r, 12));
+  }
+}
+$("colar").addEventListener("click", () => colarDoNavegador(digitar));
+campo.addEventListener("paste", (ev) => {
+  ev.preventDefault();
+  colarTexto(ev.clipboardData.getData("text/plain"), digitar);
 });
 
 $("teclado").addEventListener("click", () => {

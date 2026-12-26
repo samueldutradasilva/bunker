@@ -25,3 +25,5 @@ M4 foi implementada em 2026-12-25 (decisão 0024). Falta instalar um Linux intei
 M4 é o primeiro ponto em que dá para instalar um Linux inteiro. A conferência à mão é na VM de testes do dono, que oferece KVM (visto em 2026-12-24). A do Windows, na M5, espera mais memória e disco.
 
 M4b foi implementada em 2026-12-25 (decisão 0027), depois de o dono achar o instalador difícil.
+
+Em 2026-12-26 entrou o terminal no navegador, com copiar e colar (decisão 0028), a pedido do dono.

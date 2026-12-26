@@ -22,6 +22,8 @@ const PREFIXO: &str = "bunker-";
 const GB: u64 = 1 << 30;
 /// Memória e disco que ficam para o servidor e os apps.
 const RESERVA: u64 = 2 * GB;
+/// O socket da porta serial, por onde o terminal conversa com a máquina.
+const SERIE: &str = "serie.sock";
 const DISCO_MINIMO_GB: u32 = 5;
 /// A área de trabalho não anda com menos.
 const MEMORIA_COM_JANELAS_GB: u32 = 2;
@@ -175,6 +177,10 @@ impl Virtuais {
 
     fn preparo_de(&self, nome: &Nome) -> PathBuf {
         self.pasta_de(nome).join("preparo.iso")
+    }
+
+    fn serie_de(&self, nome: &Nome) -> PathBuf {
+        self.pasta_de(nome).join(SERIE)
     }
 
     fn servidor(&self) -> Result<Servidor, ErroMaquina> {
@@ -358,7 +364,11 @@ impl Virtuais {
             self.maquinas.rodar("qemu-img", &args).await?;
             arquivo.to_path_buf()
         };
-        let xml = descrever(nome, pedido, &sistema.rotulo(), &disco, &iso);
+        let mut xml = descrever(nome, pedido, &sistema.rotulo(), &disco, &iso);
+        if pedido.preparo.is_some() {
+            let com = format!("{}  </devices>", serie(&self.serie_de(nome)));
+            xml = xml.replacen("  </devices>", &com, 1);
+        }
         self.definir(nome, &xml).await
     }
 
@@ -418,6 +428,7 @@ impl Virtuais {
             Acao::Ligar => {
                 self.exigir_servidor_pronto().await?;
                 cabe_na_memoria(esta.memoria_gb, limite()?, &ligadas(&todas))?;
+                self.garantir_terminal(&nome).await?;
                 &["start"]
             }
             Acao::Desligar => &["shutdown"],
@@ -443,17 +454,57 @@ impl Virtuais {
         Ok(())
     }
 
-    /// Onde o QEMU atende a tela desta máquina. O caminho vem do libvirt.
-    pub async fn soquete_da_tela(&self, nome: &str) -> Result<PathBuf, ErroMaquina> {
-        let nome = Nome::novo(nome)?;
-        let (esta, _) = self.achar(&nome).await?;
-        if esta.estado == EstadoDaMaquina::Desligada {
-            return Err(ErroMaquina::NaoPode("a máquina está desligada".into()));
-        }
+    /// Máquina preparada antes de o terminal existir ganha a porta serial na
+    /// próxima vez que liga. O sistema de dentro já sabe usá-la.
+    async fn garantir_terminal(&self, nome: &Nome) -> Result<(), ErroMaquina> {
         let xml = self
             .maquinas
             .virsh(&["dumpxml", &nome.no_libvirt()])
             .await?;
+        if teclado(&xml).is_none() || xml.contains(SERIE) {
+            return Ok(());
+        }
+        let com = xml.replacen(
+            "</devices>",
+            &format!("{}</devices>", serie(&self.serie_de(nome))),
+            1,
+        );
+        self.definir(nome, &com).await
+    }
+
+    /// Onde o QEMU atende a porta serial. Só há terminal em sistema que o
+    /// Bunker preparou: num instalado à mão, ninguém atende do outro lado.
+    pub async fn soquete_do_terminal(&self, nome: &str) -> Result<PathBuf, ErroMaquina> {
+        let nome = Nome::novo(nome)?;
+        let xml = self.xml_ligada(&nome).await?;
+        if teclado(&xml).is_none() {
+            return Err(ErroMaquina::NaoPode(
+                "essa máquina foi instalada à mão e não tem terminal; use a tela".into(),
+            ));
+        }
+        if !xml.contains(SERIE) {
+            return Err(ErroMaquina::NaoPode(
+                "para ganhar o terminal, desligue a máquina e ligue de novo".into(),
+            ));
+        }
+        Ok(self.serie_de(&nome))
+    }
+
+    async fn xml_ligada(&self, nome: &Nome) -> Result<String, ErroMaquina> {
+        let (esta, _) = self.achar(nome).await?;
+        if esta.estado == EstadoDaMaquina::Desligada {
+            return Err(ErroMaquina::NaoPode("a máquina está desligada".into()));
+        }
+        Ok(self
+            .maquinas
+            .virsh(&["dumpxml", &nome.no_libvirt()])
+            .await?)
+    }
+
+    /// Onde o QEMU atende a tela desta máquina. O caminho vem do libvirt.
+    pub async fn soquete_da_tela(&self, nome: &str) -> Result<PathBuf, ErroMaquina> {
+        let nome = Nome::novo(nome)?;
+        let xml = self.xml_ligada(&nome).await?;
         entre(&xml, "<graphics type='vnc' socket='", "'")
             .map(PathBuf::from)
             .ok_or_else(|| ErroMaquina::NaoPode("essa máquina não tem tela".into()))
@@ -669,6 +720,13 @@ fn descrever(nome: &Nome, p: &NovaMaquina, sistema: &str, disco: &Path, iso: &Pa
             .as_ref()
             .map_or(String::new(), |p| marca_do_preparo(p.teclado)),
         rede = super::REDE,
+    )
+}
+
+fn serie(soquete: &Path) -> String {
+    format!(
+        "    <serial type='unix'><source mode='bind' path='{}'/></serial>\n",
+        escapar(&soquete.to_string_lossy())
     )
 }
 

@@ -171,22 +171,29 @@ def main():
             ficha = maquinas.get_by_role("form", name="Criar máquina")
             nome = ficha.get_by_label("Nome")
             expect(nome).to_have_value("ubuntu")
-            nome.fill("Minha Casa")
+            nome.press("End")
+            nome.press_sequentially(" 2 da São")
+            nome.press("Tab")
+            expect(nome).to_have_value("ubuntu-2-da-sao")
+            nome.fill("")
             ficha.get_by_role("button", name="Criar e ligar").click()
-            expect(maquinas.get_by_role("alert").first).to_contain_text("letras minúsculas")
+            aviso = ficha.get_by_role("alert")
+            expect(aviso).to_contain_text("letras minúsculas")
+            assert aviso.bounding_box()["y"] < ficha.get_by_label("Sistema").bounding_box()["y"]
             nome.fill("teste")
             ficha.get_by_label("Seu usuário na máquina").fill("samuel")
             ficha.get_by_label("Senha (").fill("curta")
             ficha.get_by_role("button", name="Criar e ligar").click()
-            expect(maquinas.get_by_role("alert").first).to_contain_text("de 8 a 72")
+            expect(ficha.get_by_role("alert")).to_contain_text("de 8 a 72")
             ficha.get_by_label("Senha (").fill("senha sintetica")
             ficha.get_by_label("Mostrar a senha").check()
             expect(ficha.get_by_label("Senha (")).to_have_attribute("type", "text")
+            expect(ficha.get_by_label("Só texto")).to_be_checked()
             ficha.get_by_label("Com janelas e mouse").check()
             expect(ficha).to_contain_text("uns 10 minutos")
             ficha.get_by_label("Memória").fill("99")
             ficha.get_by_role("button", name="Criar e ligar").click()
-            expect(maquinas.get_by_role("alert").first).to_contain_text("a memória pode ir de 1 a 4 GB")
+            expect(ficha.get_by_role("alert")).to_contain_text("a memória pode ir de 1 a 4 GB")
             expect(ficha.get_by_label("Disco")).to_have_value("20")
             assert pagina.evaluate(SEM_SOBRA), "sobra na largura"
             pagina.screenshot(path=SAIDA / "criar-maquina.png", full_page=True)
@@ -240,6 +247,42 @@ def main():
             expect(texto).to_be_focused()
             assert tela.evaluate(SEM_SOBRA), "sobra na largura"
             tela.screenshot(path=SAIDA / "tela.png")
+
+            # Colar: uma linha vai direto; várias, só depois de conferir.
+            tela.get_by_role("button", name="Colar", exact=True).click()
+            caixa = tela.get_by_role("dialog", name="Colar na máquina")
+            caixa.get_by_label("Texto para colar").fill("bA\n")
+            caixa.get_by_role("button", name="Mandar").click()
+            espera_cor([200, 0, 0])
+
+            # O terminal: texto de verdade, que dá para copiar.
+            with pagina.context.expect_page() as nova:
+                teste.get_by_role("link", name="Abrir o terminal de teste").click()
+            terminal = nova.value
+            terminal.on("pageerror", lambda e: erros.append(str(e)))
+            terminal.on("console", lambda m: "Content Security Policy" in m.text and erros.append(m.text))
+            linhas = terminal.locator(".xterm-rows")
+            expect(linhas).to_contain_text("maria@casa")
+            terminal.keyboard.type("oi")
+            expect(linhas).to_contain_text("oi")
+            colou = "t => { const d = new DataTransfer(); d.setData('text/plain', t);" \
+                "document.querySelector('.xterm-helper-textarea').dispatchEvent(" \
+                "new ClipboardEvent('paste', {clipboardData: d, bubbles: true, cancelable: true})) }"
+            terminal.evaluate(colou, "uma linha\n")
+            expect(linhas).to_contain_text("oiuma linha")
+            terminal.evaluate(colou, "primeira\nsegunda\n")
+            caixa = terminal.get_by_role("dialog", name="Colar na máquina")
+            expect(caixa.get_by_label("Texto para colar")).to_have_value("primeira\nsegunda")
+            assert "primeira" not in linhas.inner_text()
+            terminal.screenshot(path=SAIDA / "terminal-colar.png")
+            caixa.get_by_role("button", name="Cancelar").click()
+            assert "primeira" not in linhas.inner_text()
+            terminal.evaluate("navigator.clipboard.writeText = async (t) => { window.copiado = t }")
+            terminal.get_by_role("button", name="Copiar tudo").click()
+            terminal.wait_for_function("window.copiado?.includes('oiuma linha')")
+            assert terminal.evaluate(SEM_SOBRA), "sobra na largura"
+            terminal.screenshot(path=SAIDA / "terminal.png")
+            terminal.close()
 
             # Desligou: diz por quê, e religa quando o dono pedir.
             teste.get_by_role("button", name="Forçar desligamento teste").click()
