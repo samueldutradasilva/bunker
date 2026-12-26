@@ -46,7 +46,7 @@ const VERSAO_DA_PAGINA: &str = "x-bunker-pagina";
 
 /// Cada arquivo que a interface serve, e com que tipo. Nada além destes sai
 /// do disco, então não há caminho para manipular.
-const ARQUIVOS: [(&str, &str, &str); 14] = [
+const ARQUIVOS: [(&str, &str, &str); 22] = [
     ("/", "index.html", "text/html; charset=utf-8"),
     ("/estilo.css", "estilo.css", "text/css; charset=utf-8"),
     ("/inicio.js", "inicio.js", "text/javascript; charset=utf-8"),
@@ -73,6 +73,34 @@ const ARQUIVOS: [(&str, &str, &str); 14] = [
     ("/xterm.css", "xterm.css", "text/css; charset=utf-8"),
     ("/figtree.woff2", "figtree.woff2", "font/woff2"),
     ("/novnc.js", "novnc.js", "text/javascript; charset=utf-8"),
+    ("/fundo-morros.webp", "fundo-morros.webp", "image/webp"),
+    (
+        "/fundo-morros-noite.webp",
+        "fundo-morros-noite.webp",
+        "image/webp",
+    ),
+    ("/fundo-mar.webp", "fundo-mar.webp", "image/webp"),
+    (
+        "/fundo-mar-noite.webp",
+        "fundo-mar-noite.webp",
+        "image/webp",
+    ),
+    (
+        "/fundo-montanhas.webp",
+        "fundo-montanhas.webp",
+        "image/webp",
+    ),
+    (
+        "/fundo-montanhas-noite.webp",
+        "fundo-montanhas-noite.webp",
+        "image/webp",
+    ),
+    ("/fundo-dunas.webp", "fundo-dunas.webp", "image/webp"),
+    (
+        "/fundo-dunas-noite.webp",
+        "fundo-dunas-noite.webp",
+        "image/webp",
+    ),
 ];
 
 /// Os arquivos da interface, lidos uma vez ao ligar.
@@ -204,6 +232,7 @@ const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; sty
 async fn cabecalhos(pedido: Request, proximo: Next) -> Response {
     let caminho = pedido.uri().path();
     let (e_tela, e_terminal) = (caminho == TELA, caminho == TERMINAL);
+    let e_foto = caminho.ends_with(".webp");
     let mut resposta = proximo.run(pedido).await;
     if e_tela {
         // O noVNC desenha pedaços da tela e o cursor com imagens `data:`.
@@ -221,6 +250,7 @@ async fn cabecalhos(pedido: Request, proximo: Next) -> Response {
             .headers_mut()
             .insert(header::CONTENT_SECURITY_POLICY, valor);
     }
+    let ok = resposta.status().is_success();
     let h = resposta.headers_mut();
     for (nome, valor) in [
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
@@ -229,6 +259,11 @@ async fn cabecalhos(pedido: Request, proximo: Next) -> Response {
         (header::CACHE_CONTROL, "no-store"),
     ] {
         h.insert(nome, HeaderValue::from_static(valor));
+    }
+    if e_foto && ok {
+        // Não tem nada do dono e quase nunca muda: não viaja a cada visita.
+        let um_dia = HeaderValue::from_static("private, max-age=86400");
+        h.insert(header::CACHE_CONTROL, um_dia);
     }
     h.entry(header::CONTENT_SECURITY_POLICY)
         .or_insert(HeaderValue::from_static(CSP));

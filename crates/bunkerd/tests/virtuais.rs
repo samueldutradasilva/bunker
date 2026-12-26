@@ -114,16 +114,28 @@ async fn acoes_chegam_ao_libvirt() {
     b.v.criar(nova("casa")).await.unwrap();
     b.v.agir("casa", Acao::Reiniciar).await.unwrap();
     *b.virsh.teimosa.lock().unwrap() = true;
+    assert!(b.maquina("casa").await.aviso.unwrap().contains("reiniciar"));
     b.v.agir("casa", Acao::Desligar).await.unwrap();
-    assert_eq!(b.maquina("casa").await.estado, Ligada);
-    b.v.agir("casa", Acao::Forcar).await.unwrap();
-    assert_eq!(b.maquina("casa").await.estado, Desligada);
+    let m = b.maquina("casa").await;
+    assert_eq!(m.estado, Desligando);
+    assert!(m.aviso.unwrap().contains("Pedi para a máquina desligar"));
+    // Forçar duas vezes: na segunda ela já está desligada, e não é erro.
+    for _ in 0..2 {
+        b.v.agir("casa", Acao::Forcar).await.unwrap();
+        let m = b.maquina("casa").await;
+        assert_eq!((m.estado, m.aviso), (Desligada, None));
+    }
+    b.v.agir("casa", Acao::Desligar).await.unwrap();
     b.v.agir("casa", Acao::LigarComServidor).await.unwrap();
     assert!(b.maquina("casa").await.liga_com_servidor);
     b.v.agir("casa", Acao::NaoLigarComServidor).await.unwrap();
     assert!(!b.maquina("casa").await.liga_com_servidor);
     b.v.agir("casa", Acao::Ligar).await.unwrap();
-    assert_eq!(b.maquina("casa").await.estado, Ligada);
+    let m = b.maquina("casa").await;
+    assert_eq!((m.estado, m.aviso), (Ligada, None));
+    // Um erro de verdade continua aparecendo.
+    *b.virsh.falhar_quando.lock().unwrap() = Some("destroy".into());
+    assert!(b.v.agir("casa", Acao::Forcar).await.is_err());
 }
 
 #[tokio::test]

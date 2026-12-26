@@ -1,6 +1,6 @@
 # 0028: O terminal da máquina é a porta serial, mostrada como texto
 
-- Status: proposta
+- Status: aceita (merge do PR 27, 2026-12-26)
 - Data: 2026-12-26
 - Decidido por: usuário (copiar e colar, para usar a ajuda de uma IA), agente (como)
 - Relaciona: [0024](0024-tela-no-navegador.md), [0027](0027-sistema-pronto.md)

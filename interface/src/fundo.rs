@@ -1,4 +1,4 @@
-//! Os fundos da tela. Cada um é um céu, um sol e quatro camadas; as cores
+//! Os fundos da tela: fotos ou desenhos. Cada desenho é um céu, um sol e quatro camadas; as cores
 //! estão no CSS (`.fundo-mar`…) e seguem o modo claro ou escuro do aparelho.
 
 use bunker_core::painel::Fundo;
@@ -33,13 +33,29 @@ fn camadas(fundo: Fundo) -> &'static [&'static str] {
             "M0 270C300 300 560 180 780 210C940 230 980 290 1280 270V400H0Z",
             "M0 300C200 280 360 290 480 350C760 370 1000 300 1280 340V400H0Z",
         ],
-        Fundo::Liso => &[],
+        Fundo::Liso
+        | Fundo::MorrosFoto
+        | Fundo::MarFoto
+        | Fundo::MontanhasFoto
+        | Fundo::DunasFoto => &[],
     }
 }
 
-/// O desenho. Preenche o elemento em que está: a tela toda ou a miniatura.
+/// A foto ou o desenho. Preenche o elemento em que está: a tela toda ou a miniatura.
 #[component]
 pub fn Desenho(fundo: Fundo) -> impl IntoView {
+    if let Some(foto) = fundo.foto() {
+        return view! {
+            <picture class=format!("desenho foto fundo-{}", fundo.nome()) aria-hidden="true">
+                <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset=format!("/fundo-{foto}-noite.webp")
+                />
+                <img src=format!("/fundo-{foto}.webp") alt="" />
+            </picture>
+        }
+        .into_any();
+    }
     let camadas = camadas(fundo);
     view! {
         <div class=format!("desenho fundo-{}", fundo.nome()) aria-hidden="true">
@@ -54,4 +70,5 @@ pub fn Desenho(fundo: Fundo) -> impl IntoView {
                 })}
         </div>
     }
+    .into_any()
 }

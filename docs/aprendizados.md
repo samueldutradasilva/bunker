@@ -80,3 +80,7 @@ O Debian 13 pronto não traz `console-setup` (o teclado do console não muda) ne
 ## Entrar no console durante a instalação das janelas (2026-12-26)
 
 O dono entrou no texto enquanto o XFCE era instalado. A sessão dele nasceu antes do `dbus-user-session`, e a área de trabalho abriu com "Falha ao executar dbus-launch". A máquina agora reinicia ao terminar, e o teste repete esse caminho.
+
+## Desligar é um pedido, e a área de trabalho pode segurá-lo (2026-12-26)
+
+`virsh shutdown` aperta o botão da máquina e volta na hora com sucesso, mesmo que ela não desligue. Sem aviso, o dono achou que o botão não funcionava. O XFCE ainda toma o botão para si, para perguntar. O Bunker agora conta que pediu e sugere o próximo passo depois de um minuto, e os sistemas que ele prepara obedecem ao botão (`PowerKeyIgnoreInhibited=yes`).

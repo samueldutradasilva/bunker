@@ -359,6 +359,11 @@ async fn arquivos_da_pagina_com_tipo_certo_e_cabecalhos_de_seguranca() {
                 .starts_with(tipo)
         );
     }
+    // Só a foto de fundo, que não tem nada do dono, fica guardada no aparelho.
+    let foto = w.pedir(Method::GET, "/fundo-mar.webp", None, "").await;
+    assert_eq!(foto.cabecalhos["cache-control"], "private, max-age=86400");
+    let falsa = w.pedir(Method::GET, "/nada.webp", None, "").await;
+    assert_eq!(falsa.cabecalhos["cache-control"], "no-store");
     for caminho in ["/", "/api/apps", "/nada"] {
         let r = w.pedir(Method::GET, caminho, None, "").await;
         let csp = r.cabecalhos["content-security-policy"].to_str().unwrap();
