@@ -233,7 +233,13 @@ def main():
         time.sleep(25)
         entrar_no_meio("bunker-casa")
         ver_as_janelas("bunker-casa")
-        i.agir("casa", "forcar")
+        # Com a área de trabalho aberta, que tentaria perguntar antes.
+        i.agir("casa", "desligar")
+        conferir("avisa que está desligando", i.maquina("casa")["estado"] in ("desligando", "desligada"), True)
+        fim = time.time() + 60
+        while i.maquina("casa")["estado"] != "desligada" and time.time() < fim:
+            time.sleep(2)
+        conferir("desliga com as janelas abertas", i.maquina("casa")["estado"], "desligada")
         return olhar_o_disco("casa")
 
     entrou = entrar_e_desligar(i, "casa", 5)

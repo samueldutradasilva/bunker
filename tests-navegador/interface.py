@@ -55,6 +55,20 @@ CONTRASTE = """() => {
 }"""
 
 
+# O mesmo, para um texto que tem a própria placa.
+CONTRASTE_DA_PLACA = """(texto) => {
+  const luz = (cor) => {
+    const [r, g, b] = cor.match(/[\\d.]+/g).map((v) => v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const e = getComputedStyle(texto);
+  const [a, b] = [luz(e.color), luz(e.backgroundColor)];
+  if (/, 0\\)$/.test(e.backgroundColor)) return 0;
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}"""
+
+
 def ir(pagina, secao):
     pagina.get_by_role("navigation", name="Principal").get_by_role("link", name=secao).click()
 
@@ -297,8 +311,14 @@ def main():
             tela.close()
 
             # Remover guarda o disco; ela volta; apagar exige o nome.
+            # Desligar é um pedido: o cartão conta que está esperando.
             teste.get_by_role("button", name="Desligar teste", exact=True).click()
+            expect(teste).to_contain_text("Desligando")
+            expect(teste.get_by_role("status")).to_contain_text("Pedi para a máquina desligar")
+            pagina.screenshot(path=SAIDA / "desligando.png", full_page=True)
+            teste.get_by_role("button", name="Forçar desligamento teste").click()
             expect(teste).to_contain_text("Desligada")
+            expect(teste.get_by_role("status")).to_have_count(0)
             teste.get_by_role("button", name="Remover teste").click()
             caixa = teste.get_by_role("form", name="Remover teste?")
             pagina.wait_for_timeout(4_000)  # a busca de 3 s não fecha a pergunta
@@ -352,18 +372,45 @@ def main():
             for esquema in ["light", "dark"]:
                 pagina.emulate_media(color_scheme=esquema)
                 for nome in ["Mar", "Montanhas", "Dunas", "Liso", "Morros"]:
-                    pagina.get_by_role("radio", name=nome).check(force=True)
+                    pagina.get_by_role("radio", name=nome, exact=True).check(force=True)
                     atras = pagina.locator(f"body > .fundo-{nome.lower()}")
                     expect(atras).to_have_count(1)
                     contraste = pagina.evaluate(CONTRASTE)
                     assert contraste >= 4.5, f"{nome}, {esquema}: contraste {contraste:.2f}"
                     pagina.wait_for_timeout(100)
                     pagina.screenshot(path=SAIDA / f"fundo-{nome.lower()}-{esquema}.png")
+            # As fotos: a do dia e a da noite, e o texto solto com placa atrás.
+            for esquema, fim in [("light", ""), ("dark", "-noite")]:
+                pagina.emulate_media(color_scheme=esquema)
+                for nome in ["Morros", "Mar", "Montanhas", "Dunas"]:
+                    ir(pagina, "Ajustes")
+                    pagina.get_by_role("radio", name=f"{nome} (foto)").check(force=True)
+                    foto = pagina.locator(f"body > .fundo-{nome.lower()}-foto img")
+                    expect(foto).to_have_js_property("complete", True)
+                    assert foto.evaluate("f => [new URL(f.currentSrc).pathname, f.naturalWidth]") == [
+                        f"/fundo-{nome.lower()}{fim}.webp", 1600]
+                    if nome == "Mar":
+                        pagina.screenshot(path=SAIDA / f"ajustes-fotos-{esquema}.png")
+                    ir(pagina, "Início")
+                    titulo = pagina.get_by_role("heading", name="Seus apps e máquinas")
+                    contraste = pagina.evaluate(CONTRASTE_DA_PLACA, titulo.element_handle())
+                    assert contraste >= 4.5, f"{nome} (foto), {esquema}: {contraste:.2f}"
+                    pagina.screenshot(path=SAIDA / f"foto-{nome.lower()}-{esquema}.png")
             pagina.emulate_media(color_scheme="light")
-            pagina.get_by_role("radio", name="Mar").check(force=True)
+            pagina.set_viewport_size({"width": 1280, "height": 800})
+            pagina.screenshot(path=SAIDA / "foto-computador.png")
+            pagina.emulate_media(color_scheme="dark")
+            pagina.screenshot(path=SAIDA / "foto-computador-escuro.png")
+            pagina.set_viewport_size({"width": 390, "height": 844})
+            ir(pagina, "Ajustes")
+            pagina.get_by_role("radio", name="Morros", exact=True).check(force=True)
+            expect(pagina.locator("body > .fundo-morros")).to_have_count(1)
+
+            pagina.emulate_media(color_scheme="light")
+            pagina.get_by_role("radio", name="Mar", exact=True).check(force=True)
             expect(pagina.locator("body > .fundo-mar")).to_have_count(1)
             pagina.reload()
-            expect(pagina.get_by_role("radio", name="Mar")).to_be_checked()
+            expect(pagina.get_by_role("radio", name="Mar", exact=True)).to_be_checked()
             pagina.get_by_role("button", name="Desfazer").click()
             expect(pagina.locator("body > .fundo-morros")).to_have_count(1)
             ir(pagina, "Início")

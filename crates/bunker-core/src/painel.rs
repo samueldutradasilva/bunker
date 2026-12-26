@@ -55,10 +55,18 @@ pub enum Fundo {
     Montanhas,
     Dunas,
     Liso,
+    MorrosFoto,
+    MarFoto,
+    MontanhasFoto,
+    DunasFoto,
 }
 
 impl Fundo {
-    pub const TODOS: [Self; 5] = [
+    pub const TODOS: [Self; 9] = [
+        Self::MorrosFoto,
+        Self::MarFoto,
+        Self::MontanhasFoto,
+        Self::DunasFoto,
         Self::Morros,
         Self::Mar,
         Self::Montanhas,
@@ -74,6 +82,10 @@ impl Fundo {
             Self::Montanhas => "montanhas",
             Self::Dunas => "dunas",
             Self::Liso => "liso",
+            Self::MorrosFoto => "morros-foto",
+            Self::MarFoto => "mar-foto",
+            Self::MontanhasFoto => "montanhas-foto",
+            Self::DunasFoto => "dunas-foto",
         }
     }
 
@@ -84,7 +96,16 @@ impl Fundo {
             Self::Montanhas => "Montanhas",
             Self::Dunas => "Dunas",
             Self::Liso => "Liso",
+            Self::MorrosFoto => "Morros (foto)",
+            Self::MarFoto => "Mar (foto)",
+            Self::MontanhasFoto => "Montanhas (foto)",
+            Self::DunasFoto => "Dunas (foto)",
         }
+    }
+
+    /// O nome do arquivo da foto, sem o fim. `None` para os desenhos.
+    pub fn foto(self) -> Option<&'static str> {
+        self.nome().strip_suffix("-foto")
     }
 
     fn e_o_padrao(&self) -> bool {

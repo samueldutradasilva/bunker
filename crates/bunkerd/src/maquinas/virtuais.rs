@@ -15,6 +15,7 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 /// Todo nome no libvirt começa assim.
@@ -24,6 +25,8 @@ const GB: u64 = 1 << 30;
 const RESERVA: u64 = 2 * GB;
 /// O socket da porta serial, por onde o terminal conversa com a máquina.
 const SERIE: &str = "serie.sock";
+/// Quanto esperar uma máquina desligar antes de sugerir outra coisa.
+const PACIENCIA: Duration = Duration::from_secs(60);
 const DISCO_MINIMO_GB: u32 = 5;
 /// A área de trabalho não anda com menos.
 const MEMORIA_COM_JANELAS_GB: u32 = 2;
@@ -67,7 +70,7 @@ impl From<FalhaDoVirsh> for ErroMaquina {
                     .into()
             }
             FalhaDoVirsh::Demorou => "o servidor demorou demais para responder".into(),
-            FalhaDoVirsh::Recusou(m) => format!("o libvirt recusou: {m}"),
+            FalhaDoVirsh::Recusou(m) => format!("o servidor não conseguiu fazer isso. Detalhe técnico: {m}"),
         })
     }
 }
@@ -142,6 +145,8 @@ pub struct Virtuais {
     sistemas: Arc<Sistemas>,
     pasta: PathBuf,
     medir: fn(&Path) -> io::Result<Servidor>,
+    /// O último pedido que a máquina atende quando quiser, e quando foi feito.
+    pedidos: std::sync::Mutex<BTreeMap<String, (Acao, Instant)>>,
     /// Uma mudança por vez: conferir a memória e ligar são um passo só.
     trava: Mutex<()>,
 }
@@ -153,6 +158,7 @@ impl Virtuais {
             sistemas,
             pasta: dados.join("maquinas"),
             medir,
+            pedidos: std::sync::Mutex::default(),
             trava: Mutex::default(),
         }
     }
@@ -189,7 +195,8 @@ impl Virtuais {
     }
 
     pub async fn listar(&self) -> Result<ListaDeMaquinas, ErroMaquina> {
-        let maquinas = self.existentes().await?;
+        let mut maquinas = self.existentes().await?;
+        self.contar_dos_pedidos(&mut maquinas);
         let mut sobras = Vec::new();
         for item in std::fs::read_dir(&self.pasta)
             .into_iter()
@@ -214,6 +221,24 @@ impl Virtuais {
             sobras,
             limites,
         })
+    }
+
+    /// Desligar e reiniciar são pedidos: o sistema da máquina atende no tempo
+    /// dele, ou não atende. O libvirt não conta isso, e sem aviso parece que o
+    /// botão não funcionou.
+    fn contar_dos_pedidos(&self, maquinas: &mut [MaquinaVirtual]) {
+        let mut pedidos = self.pedidos.lock().unwrap();
+        pedidos.retain(|nome, (acao, quando)| {
+            let Some(m) = maquinas.iter_mut().find(|m| m.nome == *nome) else {
+                return false;
+            };
+            let Some((estado, aviso)) = andamento(*acao, quando.elapsed(), m.estado) else {
+                return false;
+            };
+            m.estado = estado;
+            m.aviso = Some(aviso.into());
+            true
+        });
     }
 
     /// As máquinas do Bunker que o libvirt conhece, em ordem de nome.
@@ -252,6 +277,7 @@ impl Virtuais {
                     .get(&no_libvirt)
                     .copied()
                     .unwrap_or(EstadoDaMaquina::Desconhecido),
+                aviso: None,
                 teclado: teclado(&xml),
                 liga_com_servidor: com_servidor.lines().any(|l| l.trim() == no_libvirt),
                 nome: nome.0,
@@ -423,6 +449,9 @@ impl Virtuais {
         let nome = Nome::novo(nome)?;
         let _trava = self.trava.lock().await;
         let (esta, todas) = self.achar(&nome).await?;
+        if ja_atendido(acao, esta.estado) {
+            return Ok(());
+        }
         let limite = || Ok::<_, ErroMaquina>(limites(&self.servidor()?, &todas).memoria_gb);
         let comando: &[&str] = match acao {
             Acao::Ligar => {
@@ -450,7 +479,23 @@ impl Virtuais {
         let no_libvirt = nome.no_libvirt();
         let mut args = comando.to_vec();
         args.push(&no_libvirt);
-        self.maquinas.virsh_demorado(&args).await?;
+        if let Err(e) = self.maquinas.virsh_demorado(&args).await {
+            // Ela pode ter desligado sozinha entre a pergunta e o comando.
+            let (agora, _) = self.achar(&nome).await?;
+            if !ja_atendido(acao, agora.estado) {
+                return Err(e.into());
+            }
+        }
+        let mut pedidos = self.pedidos.lock().unwrap();
+        match acao {
+            Acao::Desligar | Acao::Reiniciar => {
+                pedidos.insert(nome.0, (acao, Instant::now()));
+            }
+            Acao::Ligar | Acao::Forcar => {
+                pedidos.remove(&nome.0);
+            }
+            _ => {}
+        }
         Ok(())
     }
 
@@ -773,6 +818,42 @@ fn memoria_em_gb(xml: &str) -> u32 {
 }
 
 /// Lê `virsh domstats --state`: um bloco por máquina, com `state.state=N`.
+/// Pedir o que já aconteceu não é erro.
+fn ja_atendido(acao: Acao, estado: EstadoDaMaquina) -> bool {
+    match acao {
+        Acao::Desligar | Acao::Forcar => estado == EstadoDaMaquina::Desligada,
+        Acao::Ligar => estado == EstadoDaMaquina::Ligada,
+        _ => false,
+    }
+}
+
+/// O que dizer de um pedido feito há `passou`. `None`: não há mais o que dizer.
+fn andamento(
+    acao: Acao,
+    passou: Duration,
+    estado: EstadoDaMaquina,
+) -> Option<(EstadoDaMaquina, &'static str)> {
+    use EstadoDaMaquina::{Desligando, Ligada};
+    if !matches!(estado, Ligada | Desligando) {
+        return None;
+    }
+    match acao {
+        Acao::Desligar if passou < PACIENCIA => Some((
+            Desligando,
+            "Pedi para a máquina desligar. Pode levar um minuto.",
+        )),
+        Acao::Desligar if passou < 10 * PACIENCIA => Some((
+            estado,
+            "A máquina ainda não desligou. Abra a tela dela: pode haver uma pergunta à espera. Se não houver, use Forçar desligamento.",
+        )),
+        Acao::Reiniciar if passou < PACIENCIA / 2 => Some((
+            estado,
+            "Pedi para a máquina reiniciar. A tela volta em instantes.",
+        )),
+        _ => None,
+    }
+}
+
 fn estados(texto: &str) -> BTreeMap<String, EstadoDaMaquina> {
     let mut lidos = BTreeMap::new();
     let mut atual = None;
@@ -844,6 +925,21 @@ mod testes {
         assert_eq!(memoria_em_gb(&xml), 2);
         assert_eq!(conteudo(&xml, "vcpu"), Some("3"));
         assert_eq!(entre(&xml, "<description>", " GB"), Some("20"));
+    }
+
+    #[test]
+    fn conta_do_pedido_ate_a_maquina_atender() {
+        use EstadoDaMaquina::*;
+        let s = Duration::from_secs;
+        let estado = |a, passou, e| andamento(a, passou, e).map(|(e, _)| e);
+        assert_eq!(estado(Acao::Desligar, s(1), Ligada), Some(Desligando));
+        assert_eq!(estado(Acao::Desligar, s(61), Ligada), Some(Ligada));
+        assert_eq!(estado(Acao::Desligar, s(601), Ligada), None);
+        assert_eq!(estado(Acao::Desligar, s(1), Desligada), None);
+        assert_eq!(estado(Acao::Reiniciar, s(1), Ligada), Some(Ligada));
+        assert_eq!(estado(Acao::Reiniciar, s(31), Ligada), None);
+        let depois = andamento(Acao::Desligar, s(61), Ligada).unwrap().1;
+        assert!(depois.contains("Forçar desligamento"));
     }
 
     #[test]
