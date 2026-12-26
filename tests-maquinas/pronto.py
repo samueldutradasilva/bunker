@@ -76,6 +76,7 @@ class Terminal:
         self.s = i.soquete
         self.s.settimeout(1)
         self.visto = b""
+        self.cauda = b""
 
     def mandar(self, texto):
         dados = texto.encode() if isinstance(texto, str) else texto
@@ -103,8 +104,12 @@ class Terminal:
         novo = exato(n)
         s.settimeout(1)
         self.visto += novo
-        if b"\x1b[6n" in novo:
+        # A pergunta pode chegar partida em dois pedaços.
+        self.cauda += novo
+        while b"\x1b[6n" in self.cauda:
+            self.cauda = self.cauda.split(b"\x1b[6n", 1)[1]
             self.mandar(b"\x1b[30;100R")
+        self.cauda = self.cauda[-3:]
 
     def esperar(self, trecho, segundos=60, insistir=None):
         fim = time.time() + segundos
@@ -121,18 +126,20 @@ class Terminal:
 
 def usar_o_terminal(i, nome):
     t = Terminal(i, nome)
-    t.esperar(b"login: ", 180, insistir="\r")
-    t.mandar(f"{USUARIO}\r")
-    t.esperar((b"assword: ", b"Senha: "))
-    t.mandar(f"{SENHA_DA_MAQUINA}\r")
-    t.esperar(b"$ ")
-    time.sleep(2)
-    t.mandar("echo tamanho $(stty size) ação $((6*7)) $TERM\r")
-    t.esperar("tamanho 30 100 ação 42 xterm-256color".encode())
-    t.mandar("cat /proc/sys/kernel/printk\r")
-    t.esperar(b"3\t4\t1\t3")
-    print("ok  terminal: entra, sabe o tamanho e mostra acento", flush=True)
-    t.mandar("exit\r")
+    for vez in range(5):
+        t.esperar(b"login: ", 180, insistir="\r")
+        t.mandar(f"{USUARIO}\r")
+        t.esperar((b"assword: ", b"Senha: "))
+        t.mandar(f"{SENHA_DA_MAQUINA}\r")
+        # O sinal de que o bash está pronto para ouvir.
+        t.esperar(b"\x1b[?2004h")
+        t.mandar("echo tamanho $(stty size) ação $((6*7)) $TERM\r")
+        t.esperar("tamanho 30 100 ação 42 xterm-256color".encode())
+        if vez == 0:
+            t.mandar("cat /proc/sys/kernel/printk\r")
+            t.esperar(b"3\t4\t1\t3")
+        t.mandar("exit\r")
+    print("ok  terminal: cinco vezes entra, sabe o tamanho e mostra acento", flush=True)
 
 
 def tirar_a_serial(nome):
