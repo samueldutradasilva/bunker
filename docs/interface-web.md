@@ -39,7 +39,7 @@ Na primeira atualização do Home Assistant, a tela pergunta de novo pela rede d
 
 Com o servidor pronto, o bloco lista os sistemas: Ubuntu Server e Debian. "Baixar" traz o arquivo do site oficial e confere se é igual ao publicado. Dá para fechar a página. "Cancelar" e "Apagar" liberam o espaço.
 
-O jeito mais fácil é baixar um sistema já instalado (Ubuntu ou Debian). Ao criar a máquina, escolha usuário, senha, teclado e se quer janelas. Ela liga pronta, e basta entrar com essa conta. Com janelas, a primeira vez leva uns 10 minutos e precisa de internet: a tela muda sozinha no fim. O Bunker não guarda a senha de um jeito que dê para ler depois. Os instaladores continuam logo abaixo, para fazer tudo à mão.
+O jeito mais fácil é baixar um sistema já instalado (Ubuntu ou Debian). Ao criar a máquina, escolha usuário, senha, teclado e se quer janelas. Ela liga pronta, e basta entrar com essa conta. Com janelas, a primeira vez leva uns 10 minutos e precisa de internet: a máquina reinicia sozinha no fim e abre as janelas. O Bunker não guarda a senha de um jeito que dê para ler depois. Os instaladores continuam logo abaixo, para fazer tudo à mão.
 
 Para copiar e colar texto, abra o **Terminal** da máquina e entre com o usuário e a senha dela. Selecione para copiar, ou use "Copiar tudo". Uma máquina criada antes do terminal existir o ganha quando for desligada e ligada de novo. Na tela, o botão **Colar** digita o texto copiado.
 

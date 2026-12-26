@@ -72,7 +72,7 @@ pacotes() { apt-get -q -y -o DPkg::Lock::Timeout=900 "$@"; }
 # O Debian pronto vem sem o programa que muda o teclado do console.
 if [ -n "$JANELAS" ] || ! command -v setupcon > /dev/null; then
   if [ -n "$JANELAS" ]; then
-    avisar 'Instalando a area de trabalho. Leva uns 10 minutos.\nNao desligue: a tela muda sozinha quando acabar.\n\n'
+    avisar 'Instalando a area de trabalho. Leva uns 10 minutos.\nNao desligue: ela reinicia sozinha e abre as janelas quando acabar.\n\n'
   else
     avisar 'Preparando o teclado. Espere um minuto antes de entrar.\n\n'
   fi
@@ -97,7 +97,9 @@ touch /var/lib/bunker-preparada
 if [ -n "$JANELAS" ]; then
   rm -f "$AVISO"
   systemctl set-default graphical.target
-  systemctl --no-block start graphical.target
+  # Quem entrou no console durante a instalacao tem uma sessao sem o que a area
+  # de trabalho precisa. Uma partida nova vale para todos.
+  systemctl --no-block reboot
 elif [ -e "$AVISO" ]; then
   avisar ''
   rm -f "$AVISO"

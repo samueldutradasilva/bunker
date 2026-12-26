@@ -108,12 +108,13 @@ class Terminal:
 
     def esperar(self, trecho, segundos=60, insistir=None):
         fim = time.time() + segundos
-        while trecho not in self.visto:
+        trechos = trecho if isinstance(trecho, tuple) else (trecho,)
+        while not any(t in self.visto for t in trechos):
             if time.time() > fim:
                 print(self.visto[-3000:].decode(errors="replace"))
                 sys.exit(f"o terminal não mostrou {trecho!r}")
             self.ler()
-            if insistir and trecho not in self.visto and time.time() % 5 < 1:
+            if insistir and not any(t in self.visto for t in trechos) and time.time() % 5 < 1:
                 self.mandar(insistir)
         self.visto = b""
 
@@ -122,7 +123,7 @@ def usar_o_terminal(i, nome):
     t = Terminal(i, nome)
     t.esperar(b"login: ", 180, insistir="\r")
     t.mandar(f"{USUARIO}\r")
-    t.esperar(b"assword: ")
+    t.esperar((b"assword: ", b"Senha: "))
     t.mandar(f"{SENHA_DA_MAQUINA}\r")
     t.esperar(b"$ ")
     time.sleep(2)
@@ -170,6 +171,19 @@ def olhar_o_disco(nome):
         rodar("qemu-nbd", "-d", "/dev/nbd0")
 
 
+def entrar_no_meio(dominio):
+    """Um dono apressado entra no console com a instalação em andamento. A
+    sessão dele nasce antes das peças da área de trabalho."""
+    for _ in range(3):
+        subprocess.run(["virsh", "-q", "send-key", dominio, "KEY_LEFTCTRL", "KEY_C"], capture_output=True)
+        time.sleep(4)
+        digitar(dominio, f"{USUARIO}\n")
+        time.sleep(3)
+        digitar(dominio, f"{SENHA_DA_MAQUINA}\n")
+        time.sleep(4)
+    foto(dominio, "no-meio")
+
+
 def ver_as_janelas(dominio):
     """O console tem poucas cores; a área de trabalho, centenas."""
     inicio = time.time()
@@ -209,6 +223,8 @@ def main():
     conferir("a tela sabe o teclado", i.maquina("casa")["teclado"], "abnt2")
     conferir("chegou à rede", pegou_endereco("casa"), True)
     if janelas:
+        time.sleep(15)
+        entrar_no_meio("bunker-casa")
         ver_as_janelas("bunker-casa")
         i.agir("casa", "forcar")
         return olhar_o_disco("casa")

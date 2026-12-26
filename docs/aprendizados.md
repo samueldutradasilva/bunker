@@ -76,3 +76,7 @@ Ao abrir a porta, ele pergunta ao DNS o nome do endereço. Num `ip netns` isolad
 ## Imagens de nuvem não vêm iguais ao sistema instalado
 
 O Debian 13 pronto não traz `console-setup` (o teclado do console não muda) nem a lista `/etc/locale.gen` preenchida (o `locale-gen` termina sem erro e sem gerar nada). O X lê o teclado do udev, e não do arquivo: depois de mudar `/etc/default/keyboard`, rode `udevadm trigger --subsystem-match=input --action=change`. E o libvirt troca as aspas do que guardamos em `<metadata>`: leia aceitando as duas.
+
+## Entrar no console durante a instalação das janelas (2026-12-26)
+
+O dono entrou no texto enquanto o XFCE era instalado. A sessão dele nasceu antes do `dbus-user-session`, e a área de trabalho abriu com "Falha ao executar dbus-launch". A máquina agora reinicia ao terminar, e o teste repete esse caminho.
