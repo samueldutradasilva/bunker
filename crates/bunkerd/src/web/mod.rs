@@ -24,6 +24,7 @@ use bunker_core::api;
 use bunker_core::painel::Painel;
 use operacoes::Operacoes;
 use painel::Paineis;
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -36,10 +37,16 @@ const LINHAS_DE_LOG: usize = 200;
 
 /// A página da tela de uma máquina.
 const TELA: &str = "/tela.html";
+/// A do terminal.
+const TERMINAL: &str = "/terminal.html";
+
+/// Vai em toda resposta a quem entrou. Quando muda, a página que está aberta
+/// é de outra versão e se recarrega.
+const VERSAO_DA_PAGINA: &str = "x-bunker-pagina";
 
 /// Cada arquivo que a interface serve, e com que tipo. Nada além destes sai
 /// do disco, então não há caminho para manipular.
-const ARQUIVOS: [(&str, &str, &str); 9] = [
+const ARQUIVOS: [(&str, &str, &str); 14] = [
     ("/", "index.html", "text/html; charset=utf-8"),
     ("/estilo.css", "estilo.css", "text/css; charset=utf-8"),
     ("/inicio.js", "inicio.js", "text/javascript; charset=utf-8"),
@@ -55,6 +62,15 @@ const ARQUIVOS: [(&str, &str, &str); 9] = [
     ),
     (TELA, "tela.html", "text/html; charset=utf-8"),
     ("/tela.js", "tela.js", "text/javascript; charset=utf-8"),
+    (TERMINAL, "terminal.html", "text/html; charset=utf-8"),
+    (
+        "/terminal.js",
+        "terminal.js",
+        "text/javascript; charset=utf-8",
+    ),
+    ("/colar.js", "colar.js", "text/javascript; charset=utf-8"),
+    ("/xterm.js", "xterm.js", "text/javascript; charset=utf-8"),
+    ("/xterm.css", "xterm.css", "text/css; charset=utf-8"),
     ("/figtree.woff2", "figtree.woff2", "font/woff2"),
     ("/novnc.js", "novnc.js", "text/javascript; charset=utf-8"),
 ];
@@ -78,6 +94,20 @@ impl Arquivos {
         }
         Ok(Self(Arc::new(lidos)))
     }
+
+    /// Muda quando qualquer arquivo muda.
+    fn versao(&self) -> HeaderValue {
+        let mut soma = Sha256::new();
+        for (rota, _, bytes) in self.0.iter() {
+            soma.update(format!("{rota} {}\n", bytes.len()));
+            soma.update(bytes);
+        }
+        let curta: String = soma.finalize()[..8]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        HeaderValue::from_str(&curta).expect("só hexadecimal")
+    }
 }
 
 #[derive(Clone)]
@@ -94,6 +124,7 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         dados: Arc::new(dados.to_path_buf()),
     };
     let virtuais = estado.virtuais.clone();
+    let versao = arquivos.versao();
     let com_login = Router::new()
         .route("/versao", get(crate::versao))
         .route("/apps", get(crate::instalados))
@@ -119,6 +150,10 @@ pub fn rotas_web(estado: Estado, acesso: Arc<Acesso>, arquivos: Arquivos, dados:
         )
         // O que não existe também pede login: não conta a ninguém o que há aqui.
         .fallback(async || erro(StatusCode::NOT_FOUND, "não encontrado"))
+        .layer(middleware::map_response(move |mut r: Response| {
+            r.headers_mut().insert(VERSAO_DA_PAGINA, versao.clone());
+            std::future::ready(r)
+        }))
         .layer(middleware::from_fn_with_state(web.clone(), exigir_sessao));
     let mut rotas = Router::new()
         .route("/api/entrar", post(entrar))
@@ -167,12 +202,21 @@ const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; sty
      img-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 async fn cabecalhos(pedido: Request, proximo: Next) -> Response {
-    let e_tela = pedido.uri().path() == TELA;
+    let caminho = pedido.uri().path();
+    let (e_tela, e_terminal) = (caminho == TELA, caminho == TERMINAL);
     let mut resposta = proximo.run(pedido).await;
     if e_tela {
         // O noVNC desenha pedaços da tela e o cursor com imagens `data:`.
         let com_imagens = CSP.replace("img-src 'self'", "img-src 'self' data:");
         let valor = HeaderValue::from_str(&com_imagens).expect("texto fixo");
+        resposta
+            .headers_mut()
+            .insert(header::CONTENT_SECURITY_POLICY, valor);
+    }
+    if e_terminal {
+        // O xterm.js escreve as próprias regras de cor e tamanho na página.
+        let com_estilo = CSP.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'");
+        let valor = HeaderValue::from_str(&com_estilo).expect("texto fixo");
         resposta
             .headers_mut()
             .insert(header::CONTENT_SECURITY_POLICY, valor);

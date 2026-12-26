@@ -57,16 +57,16 @@ class Interface:
         self.pedir("POST", f"/virtuais/{nome}/{acao}")
 
 
-    def tela(self, nome, origem="http://127.0.0.1:7172", cookie=None):
-        """Abre o WebSocket da tela à mão. Devolve o status e a conexão."""
+    def tela(self, nome, origem="http://127.0.0.1:7172", cookie=None, canal="tela"):
+        """Abre o WebSocket à mão. Devolve o status e a conexão."""
         s = socket.create_connection(("127.0.0.1", 7172), timeout=20)
         chave = base64.b64encode(os.urandom(16)).decode()
         s.sendall(
-            f"GET /api/virtuais/{nome}/tela HTTP/1.1\r\nHost: 127.0.0.1:7172\r\nOrigin: {origem}\r\n"
+            f"GET /api/virtuais/{nome}/{canal} HTTP/1.1\r\nHost: 127.0.0.1:7172\r\nOrigin: {origem}\r\n"
             f"Cookie: {self.cookie if cookie is None else cookie}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
             f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {chave}\r\n\r\n".encode()
         )
-        f = s.makefile("rb")
+        f = s.makefile("rwb")
         status = int(f.readline().split()[1])
         while f.readline().strip():
             pass

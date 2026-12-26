@@ -62,6 +62,22 @@ async fn bancada(qemu: Qemu) -> Bancada {
     *virsh.tela.lock().unwrap() = Some(soquete.display().to_string());
     virsh.por("bunker-casa", "<graphics type='vnc'>", 1);
     virsh.por("bunker-apagada", "<graphics type='vnc'>", 5);
+    let marca = "<bunker:preparo teclado='abnt2'/>";
+    for (nome, serie) in [("nova", "serie.sock"), ("antiga", "")] {
+        virsh.por(&format!("bunker-{nome}"), &format!("{marca}{serie}"), 1);
+    }
+    // Um de cada vez, como a porta serial do QEMU: o segundo espera na fila.
+    let pasta = dados.path().join("maquinas/nova");
+    std::fs::create_dir_all(&pasta).unwrap();
+    let serial = UnixListener::bind(pasta.join("serie.sock")).unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut c, _)) = serial.accept().await {
+            let mut b = [0; 1024];
+            while let Ok(n @ 1..) = c.read(&mut b).await {
+                c.write_all(&b[..n]).await.unwrap();
+            }
+        }
+    });
     virsh.por("do-dono", "<graphics type='vnc'>", 1);
     let maquinas = Arc::new(Maquinas::new(virsh.clone()));
     let sistemas = Arc::new(Sistemas::new(vec![], dados.path(), virsh));
@@ -99,7 +115,17 @@ impl Bancada {
         origem: Option<&str>,
         cookie: Option<&str>,
     ) -> Result<Tela, u16> {
-        let url = format!("ws://{}/api/virtuais/{nome}/tela", self.endereco);
+        self.abrir_em("tela", nome, origem, cookie).await
+    }
+
+    async fn abrir_em(
+        &self,
+        canal: &str,
+        nome: &str,
+        origem: Option<&str>,
+        cookie: Option<&str>,
+    ) -> Result<Tela, u16> {
+        let url = format!("ws://{}/api/virtuais/{nome}/{canal}", self.endereco);
         let mut pedido = url.into_client_request().unwrap();
         if let Some(o) = origem {
             pedido.headers_mut().insert("origin", o.parse().unwrap());
@@ -209,4 +235,52 @@ async fn ha_um_limite_de_telas_e_fechar_devolve_a_vaga() {
     abertas.clear();
     tokio::time::sleep(Duration::from_millis(300)).await;
     b.abrir_certo().await;
+}
+
+#[tokio::test]
+async fn terminal_so_abre_para_o_dono_e_onde_existe() {
+    let b = bancada(Qemu::Repete).await;
+    let certa = format!("http://{}", b.endereco);
+    let (certa, c) = (Some(certa.as_str()), Some(b.cookie.as_str()));
+    for (nome, origem, cookie, status) in [
+        ("nova", certa, None, 401),
+        ("nova", certa, Some("0000"), 401),
+        ("nova", Some("https://outro.exemplo.ts.net"), c, 403),
+        ("nova", None, c, 403),
+        ("antiga", certa, c, 409),  // ainda sem a porta serial
+        ("casa", certa, c, 409),    // instalada à mão
+        ("apagada", certa, c, 409), // desligada
+        ("do-dono", certa, c, 404),
+        ("..%2Fnova", certa, c, 400),
+    ] {
+        let r = b.abrir_em("terminal", nome, origem, cookie).await;
+        assert_eq!(r.err(), Some(status), "{nome} {origem:?} {cookie:?}");
+    }
+    let mut t = b.abrir_em("terminal", "nova", certa, c).await.unwrap();
+    t.send(Message::Binary(b"ls\n".to_vec().into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        t.next().await.unwrap().unwrap().into_data().as_ref(),
+        b"ls\n"
+    );
+    b.acesso.sair(&b.cookie);
+    cair(&mut t).await;
+}
+
+#[tokio::test]
+async fn abrir_o_terminal_de_novo_fecha_o_anterior() {
+    let b = bancada(Qemu::Repete).await;
+    let origem = format!("http://{}", b.endereco);
+    let abrir = || b.abrir_em("terminal", "nova", Some(&origem), Some(&b.cookie));
+    let mut primeiro = abrir().await.unwrap();
+    let mut segundo = abrir().await.unwrap();
+    let fim = timeout(LIMITE, primeiro.next()).await.unwrap();
+    let Some(Ok(Message::Close(Some(motivo)))) = fim else {
+        panic!("{fim:?}");
+    };
+    assert_eq!(u16::from(motivo.code), 4001);
+    segundo.send(Message::Binary(vec![9].into())).await.unwrap();
+    let volta = timeout(LIMITE, segundo.next()).await.unwrap();
+    assert_eq!(volta.unwrap().unwrap().into_data().as_ref(), [9]);
 }

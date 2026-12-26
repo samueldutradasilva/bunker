@@ -108,6 +108,23 @@ fi
 /// digitar.
 const ENTRADA: &str = "[Seat:*]\ngreeter-hide-users=false\n";
 
+/// A porta serial não conta o tamanho da janela: quem entra por ela pergunta ao
+/// terminal, uma vez, onde fica o último canto.
+const TAMANHO: &str = r#"if [ -n "$BASH_VERSION" ] && [ "$(tty)" = /dev/ttyS0 ]; then
+  export TERM=xterm-256color
+  printf '\0337\033[999;999H\033[6n\0338'
+  IFS='[;' read -rs -t 2 -d R _ bunker_l bunker_c
+  case "$bunker_l$bunker_c" in
+    '' | *[!0-9]*) ;;
+    *) stty rows "$bunker_l" cols "$bunker_c" ;;
+  esac
+  unset bunker_l bunker_c
+fi
+"#;
+
+/// Aviso do núcleo por cima do que o dono digita parece travamento.
+const CALADO: &str = "kernel.printk = 3 4 1 3\n";
+
 /// Sem isto, o disco do preparo aparece na área de trabalho.
 const ESCONDER: &str = "ENV{ID_FS_LABEL}==\"cidata\", ENV{UDISKS_IGNORE}=\"1\"\n";
 
@@ -152,11 +169,14 @@ pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
             { "path": "/etc/systemd/system/bunker-preparar.service", "content": SERVICO },
             { "path": "/etc/lightdm/lightdm.conf.d/50-bunker.conf", "content": ENTRADA },
             { "path": "/etc/udev/rules.d/90-bunker.rules", "content": ESCONDER },
+            { "path": "/etc/profile.d/bunker-terminal.sh", "content": TAMANHO },
+            { "path": "/etc/sysctl.d/90-bunker.conf", "content": CALADO },
         ],
         // Depois da primeira vez o cloud-init não tem mais o que fazer.
         // Desligado, ele não cria outra conta se o disco do preparo sumir.
         "runcmd": [
             ["touch", "/etc/cloud/cloud-init.disabled"],
+            ["sysctl", "-q", "-p", "/etc/sysctl.d/90-bunker.conf"],
             ["systemctl", "enable", "--now", "--no-block", "bunker-preparar.service"],
         ],
     });

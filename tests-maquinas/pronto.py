@@ -9,6 +9,7 @@ mesmo preparo de ciclo.py. As fotos da tela ficam em /tmp/telas.
 """
 
 import io
+import re
 import subprocess
 import sys
 import time
@@ -63,6 +64,77 @@ def entrar_e_desligar(i, nome, minutos):
                 pass  # desligou no meio
             time.sleep(espera)
     return i.maquina(nome)["estado"] == "desligada"
+
+
+class Terminal:
+    """O que a página faz: manda o que o dono digita e responde que a janela
+    tem 30 linhas e 100 colunas quando a máquina pergunta."""
+
+    def __init__(self, i, nome):
+        status, self.f = i.tela(nome, canal="terminal")
+        conferir("o terminal abre", status, 101)
+        self.f.raw._sock.settimeout(1)
+        self.visto = b""
+
+    def mandar(self, texto):
+        dados = texto.encode() if isinstance(texto, str) else texto
+        assert len(dados) < 126
+        # Máscara de zeros: o protocolo a exige do navegador, qualquer que seja.
+        self.f.raw._sock.sendall(bytes([0x82, 0x80 | len(dados), 0, 0, 0, 0]) + dados)
+
+    def ler(self):
+        s = self.f.raw._sock
+        def exato(n):
+            b = b""
+            while len(b) < n:
+                b += s.recv(n - len(b))
+            return b
+        try:
+            _, n = exato(2)
+        except TimeoutError:
+            return
+        s.settimeout(10)
+        n = int.from_bytes(exato(2)) if n == 126 else int.from_bytes(exato(8)) if n == 127 else n
+        novo = exato(n)
+        s.settimeout(1)
+        self.visto += novo
+        if b"\x1b[6n" in novo:
+            self.mandar(b"\x1b[30;100R")
+
+    def esperar(self, trecho, segundos=60, insistir=None):
+        fim = time.time() + segundos
+        while trecho not in self.visto:
+            if time.time() > fim:
+                print(self.visto[-3000:].decode(errors="replace"))
+                sys.exit(f"o terminal não mostrou {trecho!r}")
+            self.ler()
+            if insistir and trecho not in self.visto and time.time() % 5 < 1:
+                self.mandar(insistir)
+        self.visto = b""
+
+
+def usar_o_terminal(i, nome):
+    t = Terminal(i, nome)
+    t.esperar(b"login: ", 180, insistir="\r")
+    t.mandar(f"{USUARIO}\r")
+    t.esperar(b"assword: ")
+    t.mandar(f"{SENHA_DA_MAQUINA}\r")
+    t.esperar(b"$ ")
+    time.sleep(2)
+    t.mandar("echo tamanho $(stty size) ação $((6*7)) $TERM\r")
+    t.esperar("tamanho 30 100 ação 42 xterm-256color".encode())
+    t.mandar("cat /proc/sys/kernel/printk\r")
+    t.esperar(b"3\t4\t1\t3")
+    print("ok  terminal: entra, sabe o tamanho e mostra acento", flush=True)
+    t.mandar("exit\r")
+
+
+def tirar_a_serial(nome):
+    """Deixa a máquina como as criadas antes de o terminal existir."""
+    xml = re.sub(r"<serial .*?</serial>|<console .*?</console>", "", virsh("dumpxml", "--inactive", f"bunker-{nome}"), flags=re.S)
+    Path("/tmp/antiga.xml").write_text(xml)
+    virsh("define", "/tmp/antiga.xml")
+    conferir("sem a serial", "serie.sock" in virsh("dumpxml", f"bunker-{nome}"), False)
 
 
 def olhar_o_disco(nome):
@@ -143,7 +215,9 @@ def main():
     conferir("entrou com a senha escolhida e desligou com sudo", entrou, True)
     print(f"    usada em {time.time() - inicio:.0f} s")
     olhar_o_disco("casa")
+    tirar_a_serial("casa")
     i.agir("casa", "ligar")
+    usar_o_terminal(i, "casa")
     conferir("na segunda vez também entra", entrar_e_desligar(i, "casa", 5), True)
     i.pedir("POST", "/virtuais/casa/remover", {"apagar_disco_de": "casa"})
     conferir("nada sobrou", list((DADOS / "maquinas").iterdir()), [])

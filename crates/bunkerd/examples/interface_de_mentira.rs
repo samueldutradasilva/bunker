@@ -186,6 +186,33 @@ async fn atender_vnc(mut c: tokio::net::UnixStream) -> std::io::Result<()> {
     }
 }
 
+/// Cada máquina ganha uma porta serial que cumprimenta e repete o que ouve.
+async fn seriais_de_mentira(maquinas: std::path::PathBuf) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    loop {
+        for m in std::fs::read_dir(&maquinas).into_iter().flatten().flatten() {
+            let soquete = m.path().join("serie.sock");
+            if soquete.exists() {
+                continue;
+            }
+            let Ok(ouvinte) = tokio::net::UnixListener::bind(soquete) else {
+                continue;
+            };
+            tokio::spawn(async move {
+                while let Ok((mut c, _)) = ouvinte.accept().await {
+                    let _ = c.write_all(b"maria@casa:~$ ").await;
+                    let mut b = [0; 1024];
+                    while let Ok(n @ 1..) = c.read(&mut b).await {
+                        let eco = String::from_utf8_lossy(&b[..n]).replace('\r', "\r\n> ");
+                        let _ = c.write_all(eco.as_bytes()).await;
+                    }
+                }
+            });
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -263,6 +290,7 @@ async fn main() {
     let soquete = dados.path().join("vnc.sock");
     *virsh.tela.lock().unwrap() = Some(soquete.display().to_string());
     tokio::spawn(tela_de_mentira(soquete));
+    tokio::spawn(seriais_de_mentira(dados.path().join("maquinas")));
     let maquinas = Arc::new(Maquinas::new(virsh).com_sinais_em(dados.path()));
     let sistemas = Arc::new(sistemas_de_mentira(dados.path()));
     let servidor = |_: &Path| {
