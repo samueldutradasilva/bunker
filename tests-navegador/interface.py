@@ -311,8 +311,14 @@ def main():
             tela.close()
 
             # Remover guarda o disco; ela volta; apagar exige o nome.
+            # Desligar é um pedido: o cartão conta que está esperando.
             teste.get_by_role("button", name="Desligar teste", exact=True).click()
+            expect(teste).to_contain_text("Desligando")
+            expect(teste.get_by_role("status")).to_contain_text("Pedi para a máquina desligar")
+            pagina.screenshot(path=SAIDA / "desligando.png", full_page=True)
+            teste.get_by_role("button", name="Forçar desligamento teste").click()
             expect(teste).to_contain_text("Desligada")
+            expect(teste.get_by_role("status")).to_have_count(0)
             teste.get_by_role("button", name="Remover teste").click()
             caixa = teste.get_by_role("form", name="Remover teste?")
             pagina.wait_for_timeout(4_000)  # a busca de 3 s não fecha a pergunta

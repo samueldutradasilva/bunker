@@ -132,6 +132,10 @@ fi
 /// Aviso do núcleo por cima do que o dono digita parece travamento.
 const CALADO: &str = "kernel.printk = 3 4 1 3\n";
 
+/// Desligar pelo Bunker é como apertar o botão da máquina. A área de trabalho
+/// tomaria o botão para si e perguntaria, numa tela que o dono pode não ver.
+const BOTAO: &str = "[Login]\nHandlePowerKey=poweroff\nPowerKeyIgnoreInhibited=yes\n";
+
 /// Sem isto, o disco do preparo aparece na área de trabalho.
 const ESCONDER: &str = "ENV{ID_FS_LABEL}==\"cidata\", ENV{UDISKS_IGNORE}=\"1\"\n";
 
@@ -178,6 +182,7 @@ pub fn descrever(maquina: &str, p: &Preparo, janelas: &[String]) -> String {
             { "path": "/etc/udev/rules.d/90-bunker.rules", "content": ESCONDER },
             { "path": "/etc/profile.d/bunker-terminal.sh", "content": TAMANHO },
             { "path": "/etc/sysctl.d/90-bunker.conf", "content": CALADO },
+            { "path": "/etc/systemd/logind.conf.d/50-bunker.conf", "content": BOTAO },
         ],
         // Depois da primeira vez o cloud-init não tem mais o que fazer.
         // Desligado, ele não cria outra conta se o disco do preparo sumir.

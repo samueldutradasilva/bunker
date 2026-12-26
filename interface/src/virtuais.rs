@@ -471,7 +471,7 @@ fn Dados(m: MaquinaVirtual, p: Pedidos, removendo: RwSignal<bool>) -> impl IntoV
                 {botao("desligar", "Desligar", true)} {botao("reiniciar", "Reiniciar", true)} {forcar()} }
                 .into_any(),
         ),
-        Desligando => ("Desligando", "", forcar().into_any()),
+        Desligando => ("Desligando…", "", forcar().into_any()),
         Pausada => (
             "Pausada",
             "com-problema",
@@ -528,6 +528,7 @@ fn Dados(m: MaquinaVirtual, p: Pedidos, removendo: RwSignal<bool>) -> impl IntoV
                     </p>
                 }
             })}
+        {m.aviso.clone().map(|a| view! { <p class="andamento" role="status">{a}</p> })}
         <label class="escolha">
             <input
                 type="checkbox"

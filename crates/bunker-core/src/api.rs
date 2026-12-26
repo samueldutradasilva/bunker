@@ -207,6 +207,8 @@ pub struct MaquinaVirtual {
     pub disco_ocupado: u64,
     pub estado: EstadoDaMaquina,
     pub liga_com_servidor: bool,
+    /// Em que pé está o último pedido do dono, quando há o que dizer.
+    pub aviso: Option<String>,
     /// O teclado com que ela foi preparada. Quem usou o instalador escolheu lá.
     pub teclado: Option<Teclado>,
 }
