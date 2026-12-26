@@ -174,7 +174,7 @@ def olhar_o_disco(nome):
 def entrar_no_meio(dominio):
     """Um dono apressado entra no console com a instalação em andamento. A
     sessão dele nasce antes das peças da área de trabalho."""
-    for _ in range(3):
+    for _ in range(4):
         subprocess.run(["virsh", "-q", "send-key", dominio, "KEY_LEFTCTRL", "KEY_C"], capture_output=True)
         time.sleep(4)
         digitar(dominio, f"{USUARIO}\n")
@@ -223,7 +223,7 @@ def main():
     conferir("a tela sabe o teclado", i.maquina("casa")["teclado"], "abnt2")
     conferir("chegou à rede", pegou_endereco("casa"), True)
     if janelas:
-        time.sleep(15)
+        time.sleep(25)
         entrar_no_meio("bunker-casa")
         ver_as_janelas("bunker-casa")
         i.agir("casa", "forcar")

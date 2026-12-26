@@ -68,30 +68,35 @@ avisar() {
   [ -n "$(who)" ] || systemctl --no-block restart getty@tty1
 }
 pacotes() { apt-get -q -y -o DPkg::Lock::Timeout=900 "$@"; }
-
-# O Debian pronto vem sem o programa que muda o teclado do console.
-if [ -n "$JANELAS" ] || ! command -v setupcon > /dev/null; then
-  if [ -n "$JANELAS" ]; then
-    avisar 'Instalando a area de trabalho. Leva uns 10 minutos.\nNao desligue: ela reinicia sozinha e abre as janelas quando acabar.\n\n'
-  else
-    avisar 'Preparando o teclado. Espere um minuto antes de entrar.\n\n'
-  fi
-  if ! { dpkg --configure -a && pacotes update && pacotes install console-setup $JANELAS; }; then
-    avisar 'Nao consegui terminar de preparar a maquina. Confira a internet.\nTento de novo quando ela for reiniciada.\n\n'
-    exit 1
-  fi
-fi
-
-cat > /etc/default/keyboard <<FIM
+instalar() { dpkg --configure -a && pacotes update && pacotes install "$@"; }
+desistir() {
+  avisar 'Nao consegui terminar de preparar a maquina. Confira a internet.\nTento de novo quando ela for reiniciada.\n\n'
+  exit 1
+}
+teclado() {
+  cat > /etc/default/keyboard <<FIM
 @TECLADO@
 XKBVARIANT=""
 XKBOPTIONS=""
 BACKSPACE="guess"
 FIM
-setupcon --force
-# A area de trabalho le o teclado daqui, e ele ja tinha sido lido ao ligar.
-udevadm trigger --subsystem-match=input --subsystem-match=block --action=change
-udevadm settle
+  setupcon --force
+}
+
+# O Debian pronto vem sem o programa que muda o teclado do console.
+if ! command -v setupcon > /dev/null; then
+  avisar 'Preparando o teclado. Espere um minuto antes de entrar.\n\n'
+  instalar console-setup || desistir
+fi
+teclado
+
+if [ -n "$JANELAS" ]; then
+  avisar 'Instalando a area de trabalho. Leva uns 10 minutos.\nNao desligue: ela reinicia sozinha e abre as janelas quando acabar.\n\n'
+  # Sem aspas: cada pacote e um argumento.
+  instalar $JANELAS || desistir
+  # A instalacao pode ter trocado o teclado pelo padrao dela.
+  teclado
+fi
 
 touch /var/lib/bunker-preparada
 if [ -n "$JANELAS" ]; then
