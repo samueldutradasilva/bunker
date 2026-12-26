@@ -66,7 +66,9 @@ class Interface:
             f"Cookie: {self.cookie if cookie is None else cookie}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
             f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {chave}\r\n\r\n".encode()
         )
-        f = s.makefile("rwb")
+        # O terminal lê direto do socket: nada pode ficar guardado em `f`.
+        self.soquete = s
+        f = s.makefile("rb", buffering=0 if canal == "terminal" else -1)
         status = int(f.readline().split()[1])
         while f.readline().strip():
             pass

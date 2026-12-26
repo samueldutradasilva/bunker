@@ -41,6 +41,8 @@ Com o servidor pronto, o bloco lista os sistemas: Ubuntu Server e Debian. "Baixa
 
 O jeito mais fácil é baixar um sistema já instalado (Ubuntu ou Debian). Ao criar a máquina, escolha usuário, senha, teclado e se quer janelas. Ela liga pronta, e basta entrar com essa conta. Com janelas, a primeira vez leva uns 10 minutos e precisa de internet: a tela muda sozinha no fim. O Bunker não guarda a senha de um jeito que dê para ler depois. Os instaladores continuam logo abaixo, para fazer tudo à mão.
 
+Para copiar e colar texto, abra o **Terminal** da máquina e entre com o usuário e a senha dela. Selecione para copiar, ou use "Copiar tudo". Uma máquina criada antes do terminal existir o ganha quando for desligada e ligada de novo. Na tela, o botão **Colar** digita o texto copiado.
+
 Com um sistema baixado, aparece "Criar máquina". Escolha nome, memória, processadores e disco; a página diz os máximos, que deixam 2 GB para o servidor.
 
 "Abrir tela" mostra a máquina numa página nova. No computador, clique nela e digite. No celular, toque em "Teclado": aparecem as teclas que faltam nele, como Tab e as setas. Sair do Bunker fecha as telas abertas.

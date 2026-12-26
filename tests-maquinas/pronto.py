@@ -71,23 +71,28 @@ class Terminal:
     tem 30 linhas e 100 colunas quando a máquina pergunta."""
 
     def __init__(self, i, nome):
-        status, self.f = i.tela(nome, canal="terminal")
+        status, _ = i.tela(nome, canal="terminal")
         conferir("o terminal abre", status, 101)
-        self.f.raw._sock.settimeout(1)
+        self.s = i.soquete
+        self.s.settimeout(1)
         self.visto = b""
 
     def mandar(self, texto):
         dados = texto.encode() if isinstance(texto, str) else texto
         assert len(dados) < 126
         # Máscara de zeros: o protocolo a exige do navegador, qualquer que seja.
-        self.f.raw._sock.sendall(bytes([0x82, 0x80 | len(dados), 0, 0, 0, 0]) + dados)
+        self.s.sendall(bytes([0x82, 0x80 | len(dados), 0, 0, 0, 0]) + dados)
 
     def ler(self):
-        s = self.f.raw._sock
+        s = self.s
+
         def exato(n):
             b = b""
             while len(b) < n:
-                b += s.recv(n - len(b))
+                novo = s.recv(n - len(b))
+                if not novo:
+                    sys.exit("o terminal caiu")
+                b += novo
             return b
         try:
             _, n = exato(2)
