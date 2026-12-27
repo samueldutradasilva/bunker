@@ -50,3 +50,7 @@ Com um sistema baixado, aparece "Criar máquina". Escolha nome, memória, proces
 "Desligar" pede ao sistema que desligue. Se ele não obedecer, "Forçar desligamento" é como tirar da tomada. "Remover" guarda o disco, e "Trazer de volta" refaz a máquina. Para apagar o disco, escreva o nome dela. Não tem volta.
 
 Ver segredos, e apagar os dados de um app que já foi removido, continuam só na linha de comando.
+
+## A barra de baixo cresce sob o mouse
+
+No computador, o botão sob o mouse cresce e os vizinhos crescem um pouco menos. O pedido do dono, em 2026-12-26, tomou a barra do umbrelOS como inspiração. O nome fica sempre visível, sem depender do mouse. No celular não há aproximação, então o botão só responde ao toque. Quem pediu menos movimento ao sistema operacional vê a barra parada.

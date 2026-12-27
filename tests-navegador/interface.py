@@ -539,6 +539,30 @@ def main():
             outra.screenshot(path=SAIDA / "computador.png")
             outra.emulate_media(color_scheme="dark")
             outra.screenshot(path=SAIDA / "computador-escuro.png")
+            # A barra cresce sob o mouse, menos nos vizinhos, e volta ao tamanho.
+            # Quem pediu menos movimento ao sistema não a vê crescer.
+            outra.emulate_media(color_scheme="light")
+            larguras = lambda: outra.locator(".barra .traco").evaluate_all(
+                "todos => todos.map(t => Math.round(t.getBoundingClientRect().width))")
+            altura = lambda: outra.locator(".barra").bounding_box()["height"]
+            parada, alta = larguras(), altura()
+            alvo = outra.locator(".barra a").nth(1).bounding_box()
+            meio = (alvo["x"] + alvo["width"] / 2, alvo["y"] + alvo["height"] / 2)
+            outra.mouse.move(*meio)
+            outra.wait_for_timeout(300)
+            crescida = larguras()
+            assert crescida[1] > crescida[2] > parada[2], crescida
+            assert crescida[0] == crescida[2] and crescida[3] == parada[3], crescida
+            assert abs(altura() - alta) < 1, "a barra mudou de altura"
+            outra.screenshot(path=SAIDA / "barra.png")
+            outra.mouse.move(600, 300)
+            outra.wait_for_timeout(300)
+            assert larguras() == parada
+            outra.emulate_media(reduced_motion="reduce")
+            outra.mouse.move(*meio)
+            assert larguras() == parada
+            outra.emulate_media(reduced_motion="no-preference")
+
             ir(outra, "Ajustes")
             outra.get_by_role("button", name="Sair").click()
             expect(outra.get_by_label("Senha")).to_be_visible()

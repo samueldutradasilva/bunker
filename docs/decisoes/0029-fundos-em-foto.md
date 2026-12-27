@@ -1,6 +1,6 @@
 # 0029: Fotos de fundo prontas, ao lado dos desenhos
 
-- Status: proposta
+- Status: aceita (merge do PR 30, 2026-12-26)
 - Data: 2026-12-26
 - Decidido por: usuário (as fotos e as cores), agente (como entram)
 - Relaciona: [0026](0026-fundos-prontos.md)
