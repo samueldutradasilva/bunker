@@ -1,5 +1,5 @@
 //! Os fundos da tela: fotos ou desenhos. Cada desenho é um céu, um sol e quatro camadas; as cores
-//! estão no CSS (`.fundo-mar`…) e seguem o modo claro ou escuro do aparelho.
+//! estão no CSS (`.fundo-mar`…) e seguem o modo claro ou escuro.
 
 use bunker_core::painel::Fundo;
 use leptos::prelude::*;
@@ -45,10 +45,11 @@ fn camadas(fundo: Fundo) -> &'static [&'static str] {
 #[component]
 pub fn Desenho(fundo: Fundo) -> impl IntoView {
     if let Some(foto) = fundo.foto() {
+        let tema = crate::tema::atual();
         return view! {
             <picture class=format!("desenho foto fundo-{}", fundo.nome()) aria-hidden="true">
                 <source
-                    media="(prefers-color-scheme: dark)"
+                    media=move || tema.get().quando_escuro()
                     srcset=format!("/fundo-{foto}-noite.webp")
                 />
                 <img src=format!("/fundo-{foto}.webp") alt="" />

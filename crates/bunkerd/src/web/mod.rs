@@ -46,7 +46,7 @@ const VERSAO_DA_PAGINA: &str = "x-bunker-pagina";
 
 /// Cada arquivo que a interface serve, e com que tipo. Nada além destes sai
 /// do disco, então não há caminho para manipular.
-const ARQUIVOS: [(&str, &str, &str); 22] = [
+const ARQUIVOS: [(&str, &str, &str); 23] = [
     ("/", "index.html", "text/html; charset=utf-8"),
     ("/estilo.css", "estilo.css", "text/css; charset=utf-8"),
     ("/inicio.js", "inicio.js", "text/javascript; charset=utf-8"),
@@ -68,6 +68,7 @@ const ARQUIVOS: [(&str, &str, &str); 22] = [
         "terminal.js",
         "text/javascript; charset=utf-8",
     ),
+    ("/tema.js", "tema.js", "text/javascript; charset=utf-8"),
     ("/colar.js", "colar.js", "text/javascript; charset=utf-8"),
     ("/xterm.js", "xterm.js", "text/javascript; charset=utf-8"),
     ("/xterm.css", "xterm.css", "text/css; charset=utf-8"),

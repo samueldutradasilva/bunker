@@ -563,7 +563,35 @@ def main():
             assert larguras() == parada
             outra.emulate_media(reduced_motion="no-preference")
 
+            # A aparência escolhida vence a do aparelho, sobrevive a recarregar e
+            # chega à outra aba; Automático volta a seguir o aparelho.
             ir(outra, "Ajustes")
+            esquema = lambda p: p.evaluate("getComputedStyle(document.documentElement).colorScheme")
+            papel = lambda p: p.evaluate("getComputedStyle(document.querySelector('.pagina')).backgroundColor")
+            foto = lambda p: p.evaluate("document.querySelector('.miniatura img').currentSrc")
+            expect(outra.get_by_role("radio", name="Automático")).to_be_checked()
+            aparelho_claro = papel(outra)
+            assert "-noite" not in foto(outra)
+            outra.get_by_role("radio", name="Escuro", exact=True).check()
+            assert esquema(outra) == "dark" and papel(outra) != aparelho_claro
+            outra.wait_for_function("document.querySelector('.miniatura img').currentSrc.includes('-noite')")
+            pagina.wait_for_function("document.documentElement.dataset.tema === 'escuro'")
+            outra.reload()
+            expect(outra.get_by_role("radio", name="Escuro", exact=True)).to_be_checked()
+            assert esquema(outra) == "dark" and "-noite" in foto(outra)
+            outra.set_viewport_size({"width": 360, "height": 740})
+            outra.screenshot(path=SAIDA / "aparencia-escura.png")
+            outra.emulate_media(color_scheme="dark")
+            outra.get_by_role("radio", name="Claro", exact=True).check()
+            assert esquema(outra) == "light" and papel(outra) == aparelho_claro
+            outra.wait_for_function("!document.querySelector('.miniatura img').currentSrc.includes('-noite')")
+            outra.screenshot(path=SAIDA / "aparencia-clara.png")
+            outra.get_by_role("radio", name="Automático").check()
+            assert papel(outra) != aparelho_claro
+            outra.emulate_media(color_scheme="light")
+            assert papel(outra) == aparelho_claro
+            outra.set_viewport_size({"width": 1200, "height": 800})
+
             outra.get_by_role("button", name="Sair").click()
             expect(outra.get_by_label("Senha")).to_be_visible()
             expect(pagina.get_by_label("Senha")).to_be_visible()

@@ -31,3 +31,4 @@
 | 0027 | A máquina nasce de uma imagem oficial já instalada, com a conta, o teclado e, se o dono quiser, a área de trabalho | usuário (o quê), agente (como) | 2026-12-25 | aceita | — |
 | 0028 | O terminal da máquina é a porta serial dela, como texto que dá para copiar | usuário (o quê), agente (como) | 2026-12-26 | aceita | — |
 | 0029 | Quatro fotos prontas de fundo, com versão de dia e de noite | usuário (o quê), agente (como) | 2026-12-26 | aceita | — |
+| 0030 | O modo claro ou escuro é escolhido em Ajustes e vale para cada aparelho | usuário (o quê), agente (como) | 2026-12-27 | proposta | — |

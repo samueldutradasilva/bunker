@@ -15,6 +15,7 @@ mod inicio;
 mod instalar;
 mod log;
 mod maquinas;
+mod tema;
 mod virtuais;
 
 use api::Falha;
@@ -29,6 +30,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use log::{Log, TextoDoLog};
 use maquinas::{EstadoDasMaquinas, Maquinas};
+use tema::EscolherTema;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tela {
@@ -43,6 +45,7 @@ fn main() {
 
 #[component]
 fn Interface() -> impl IntoView {
+    tema::preparar();
     let tela = RwSignal::new(Tela::Abrindo);
     let apps = RwSignal::new(Vec::<AppInstalado>::new());
     let operacoes = RwSignal::new(Vec::<Operacao>::new());
@@ -216,6 +219,7 @@ fn PainelDoServidor(
         Secao::Ajustes => view! {
             <section class="vidro pagina">
                 <h1>"Ajustes"</h1>
+                <EscolherTema />
                 <Arrumar painel aviso tela />
                 <h2>"Sessão"</h2>
                 <div class="botoes">
