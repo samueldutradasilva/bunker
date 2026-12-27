@@ -218,7 +218,7 @@ body.tela { display: flex; flex-direction: column; height: 100dvh; }
 .colar textarea { width: 100%; font: 0.95rem/1.4 ui-monospace, Consolas, monospace; }
 .modo { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
 .aparencia legend { font-weight: 600; }
-.aparencia p { flex-basis: 100%; margin: 0; }
+.aparencia p { flex-basis: 100%; margin: 0 0 0.75rem; }
 .aparencia label { flex-basis: 8rem; }
 :root[data-tema=claro] { color-scheme: light; }
 :root[data-tema=escuro] { color-scheme: dark; }

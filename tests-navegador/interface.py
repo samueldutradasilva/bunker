@@ -570,21 +570,29 @@ def main():
             papel = lambda p: p.evaluate("getComputedStyle(document.querySelector('.pagina')).backgroundColor")
             foto = lambda p: p.evaluate("document.querySelector('.miniatura img').currentSrc")
             expect(outra.get_by_role("radio", name="Automático")).to_be_checked()
+            def esperar(condicao, oque):
+                # Sem `wait_for_function`: a política da página não a deixa rodar.
+                for _ in range(50):
+                    if condicao():
+                        return
+                    outra.wait_for_timeout(100)
+                raise AssertionError(oque)
             aparelho_claro = papel(outra)
             assert "-noite" not in foto(outra)
             outra.get_by_role("radio", name="Escuro", exact=True).check()
             assert esquema(outra) == "dark" and papel(outra) != aparelho_claro
-            outra.wait_for_function("document.querySelector('.miniatura img').currentSrc.includes('-noite')")
-            pagina.wait_for_function("document.documentElement.dataset.tema === 'escuro'")
+            esperar(lambda: "-noite" in foto(outra), "a foto não anoiteceu")
+            expect(pagina.locator("html[data-tema=escuro]")).to_have_count(1)
             outra.reload()
             expect(outra.get_by_role("radio", name="Escuro", exact=True)).to_be_checked()
-            assert esquema(outra) == "dark" and "-noite" in foto(outra)
+            assert esquema(outra) == "dark"
+            esperar(lambda: "-noite" in foto(outra), "a foto da noite não voltou")
             outra.set_viewport_size({"width": 360, "height": 740})
             outra.screenshot(path=SAIDA / "aparencia-escura.png")
             outra.emulate_media(color_scheme="dark")
             outra.get_by_role("radio", name="Claro", exact=True).check()
             assert esquema(outra) == "light" and papel(outra) == aparelho_claro
-            outra.wait_for_function("!document.querySelector('.miniatura img').currentSrc.includes('-noite')")
+            esperar(lambda: "-noite" not in foto(outra), "a foto não amanheceu")
             outra.screenshot(path=SAIDA / "aparencia-clara.png")
             outra.get_by_role("radio", name="Automático").check()
             assert papel(outra) != aparelho_claro
