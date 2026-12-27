@@ -25,7 +25,7 @@ A barra de baixo leva às quatro partes: Início, Instalar, Máquinas e Ajustes.
 
 **Ajustes** escolhe o fundo, o que aparece no início e em que ordem. Vale para todos os seus aparelhos. "Desfazer" volta a última mudança. O aviso de app com problema aparece sempre. É também onde se sai.
 
-As cores seguem o modo claro ou escuro do aparelho.
+As cores seguem o modo claro ou escuro do aparelho, ou o que for escolhido em **Ajustes → Aparência** (decisão [0030](decisoes/0030-escolha-do-modo-escuro.md)). `tema.js` aplica a escolha antes de a página aparecer.
 
 **Instalar** mostra o catálogo. "Atualizar para…" aparece nas opções do app quando há versão nova. Os dois pedem confirmação, mostram a permissão especial que o app pede e avisam quando há menos de 5 GB livres. A operação roda no servidor: dá para fechar a página. Se falhar, o motivo fica na tela até você dispensar ou tentar de novo.
 

@@ -2,7 +2,7 @@
    valor é do modo claro, o segundo do escuro (decisão 0025). */
 @font-face { font-family: Figtree; src: url("/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
 :root {
-  color-scheme: light dark;
+  color-scheme: light dark; /* tema.js e Ajustes podem fixar um dos dois */
   --fundo: light-dark(#dfe9ee, #112a33);
   --sol: #f0a868;
   --folha: light-dark(#ffffff, #0b1f26);
@@ -217,6 +217,11 @@ body.tela { display: flex; flex-direction: column; height: 100dvh; }
 .colar h2, .colar p { margin: 0; }
 .colar textarea { width: 100%; font: 0.95rem/1.4 ui-monospace, Consolas, monospace; }
 .modo { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
+.aparencia legend { font-weight: 600; }
+.aparencia p { flex-basis: 100%; margin: 0 0 0.75rem; }
+.aparencia label { flex-basis: 8rem; }
+:root[data-tema=claro] { color-scheme: light; }
+:root[data-tema=escuro] { color-scheme: dark; }
 .modo legend { padding: 0; margin-bottom: 0.35rem; }
 .modo label { flex: 1 1 10rem; display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--linha); border-radius: 0.9rem; background: var(--folha); cursor: pointer; }
 .modo label:has(:checked) { border-color: var(--cor); outline: 1px solid var(--cor); }
