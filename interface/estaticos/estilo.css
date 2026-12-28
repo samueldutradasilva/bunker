@@ -16,7 +16,15 @@
   --alerta: light-dark(#a3301f, #ffb4a2);
   --na-alerta: light-dark(#ffffff, #3d0f07);
   --canto: 1.4rem;
+  /* O vidro fosco (decisão 0031). O filtro borra o fundo e o aproxima do tom do
+     painel; sem isso, um trecho escuro da foto apagaria o texto. */
+  --vidro: light-dark(rgb(255 255 255 / 0.5), rgb(11 31 38 / 0.4));
+  --borda-vidro: light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.14));
+  --claridade: 1.25;
+  --fosco: blur(12px) saturate(1.7) contrast(0.6) brightness(var(--claridade));
 }
+@media (prefers-color-scheme: dark) { :root:not([data-tema=claro]) { --claridade: 0.7; } }
+:root[data-tema=escuro] { --claridade: 0.7; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100dvh; background: var(--fundo); color: var(--texto); font: 1rem/1.5 Figtree, system-ui, sans-serif; }
 h1 { font-size: 1.25rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
@@ -41,7 +49,7 @@ p { margin: 0.25rem 0; }
    placa, porque atrás dele pode haver qualquer cor. */
 .foto { background: light-dark(#cdd9e0, #1b2736); }
 .foto img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 88% 50%; }
-.foto ~ .casca .centro > h1, .foto ~ .casca .centro > p { width: fit-content; padding: 0.3rem 0.9rem; border-radius: 1rem; background: var(--folha); }
+.foto ~ .casca .centro > h1, .foto ~ .casca .centro > p { width: fit-content; padding: 0.3rem 0.9rem; border-radius: 1rem; }
 .fundos { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.75rem; margin: 0; padding: 0; border: 0; }
 .fundos legend { font-size: 1.05rem; font-weight: 600; margin: 0.5rem 0 0.4rem; }
 .fundos label { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; font-size: 0.9rem; cursor: pointer; position: relative; }
@@ -53,9 +61,19 @@ p { margin: 0.25rem 0; }
 .fundos input:checked + .miniatura { outline: 3px solid var(--cor); outline-offset: 2px; }
 .fundos input:focus-visible + .miniatura { outline: 3px solid var(--texto); outline-offset: 2px; }
 
-.vidro { background: var(--folha); border-radius: var(--canto); }
+.vidro { border-radius: var(--canto); }
+.vidro, .medida, .barra, .chegando, .geral, .casca > .problema, .foto ~ .casca .centro > h1, .foto ~ .casca .centro > p {
+  --suave: light-dark(#2c4248, #cbdcde);
+  --alerta: light-dark(#7d1d10, #ffc4b6);
+  --linha: light-dark(rgb(20 39 43 / 0.2), rgb(255 255 255 / 0.2));
+  background: var(--vidro); backdrop-filter: var(--fosco); box-shadow: inset 0 0 0 1px var(--borda-vidro);
+}
+/* O verde de letra, mais fundo que o dos botões cheios. */
+.vidro .nova, .vidro button.leve { color: light-dark(#0f4f3e, #92e2bd); }
 .casca { max-width: 80rem; margin: 0 auto; padding: 1.5rem 1rem 8rem; }
 .pagina { max-width: 60rem; margin: 0 auto; padding: 1.25rem; }
+/* Páginas de ler: vidro mais denso, porque passam por cima do pé escuro da foto. */
+.pagina { --vidro: light-dark(rgb(255 255 255 / 0.64), rgb(11 31 38 / 0.5)); }
 
 /* Início */
 /* No celular: busca, medidas e atalhos, um embaixo do outro. */
@@ -66,8 +84,8 @@ p { margin: 0.25rem 0; }
 aside { display: grid; gap: 0.9rem; align-content: start; }
 .relogio { display: none; padding: 1.1rem 1.4rem; }
 .hora { font-size: 2.9rem; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.medidas { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.6rem; background: none; }
-.medida { padding: 0.75rem; border-radius: 1.1rem; background: var(--folha); min-width: 0; }
+.medidas { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.6rem; background: none; backdrop-filter: none; box-shadow: none; }
+.medida { padding: 0.75rem; border-radius: 1.1rem; min-width: 0; }
 .medida h2 { font-size: 0.85rem; font-weight: 500; color: var(--suave); margin: 0; }
 .medida .suave { display: none; }
 .numero { font-size: 1.4rem; font-weight: 600; line-height: 1.2; margin: 0.1rem 0 0.4rem; font-variant-numeric: tabular-nums; }
@@ -89,7 +107,7 @@ aside { display: grid; gap: 0.9rem; align-content: start; }
 .nova { font-size: 0.8rem; font-weight: 600; color: var(--cor); }
 .mais { position: absolute; top: 0.1rem; right: 0.1rem; width: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--suave); }
 .mais .traco { stroke-width: 4; }
-.chegando { grid-column: 1 / -1; background: var(--folha); }
+.chegando { grid-column: 1 / -1; }
 .chegando pre, .chegando .botoes { clear: both; }
 
 /* Desenhos */
@@ -103,11 +121,11 @@ aside { display: grid; gap: 0.9rem; align-content: start; }
 @media (prefers-reduced-motion: reduce) { .icone { transition: none; } }
 
 /* A barra de baixo */
-.barra { position: fixed; z-index: 1; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 0.35rem; padding: 0.5rem; border-radius: 1.6rem; background: var(--folha); box-shadow: 0 0.3rem 1.5rem rgb(0 20 25 / 0.22); }
+.barra { position: fixed; z-index: 1; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 0.35rem; padding: 0.5rem; border-radius: 1.6rem; box-shadow: inset 0 0 0 1px var(--borda-vidro), 0 0.3rem 1.5rem rgb(0 20 25 / 0.22); }
 .barra a { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; min-width: 5rem; padding: 0.55rem 0.4rem 0.45rem; border-radius: 1.1rem; color: var(--texto); font-size: 0.8rem; font-weight: 600; line-height: 1.2; text-decoration: none; }
 /* --perto vem de barra.rs. A margem compensa o que o desenho cresce: ele sai
    por cima, e a barra não muda de altura. */
-.barra a { --perto: 0; --mais: 0rem; width: calc(var(--botao, 5rem) + var(--mais)); margin-top: calc(-1 * var(--mais)); background: var(--folha); transition: width 0.12s ease-out, margin 0.12s ease-out, box-shadow 0.12s ease-out; }
+.barra a { --perto: 0; --mais: 0rem; width: calc(var(--botao, 5rem) + var(--mais)); margin-top: calc(-1 * var(--mais)); background: color-mix(in srgb, var(--folha) calc(100% * min(1, 2 * var(--perto))), transparent); transition: width 0.12s ease-out, margin 0.12s ease-out, box-shadow 0.12s ease-out; }
 .barra .traco { width: calc(1.6rem + var(--mais)); height: calc(1.6rem + var(--mais)); transition: width 0.12s ease-out, height 0.12s ease-out; }
 .barra a:active .traco { transform: scale(0.88); }
 @media (prefers-reduced-motion: no-preference) { .barra a { --mais: calc(1.5rem * var(--perto)); box-shadow: 0 0.2rem 1rem rgb(0 20 25 / calc(0.25 * var(--perto))); } }
@@ -164,7 +182,8 @@ ul.simples { display: block; list-style: disc; padding-left: 1.25rem; }
 .rodando { color: var(--cor); }
 .com-problema, .erro { color: var(--alerta); }
 .erro:empty, [role="status"]:empty { display: none; }
-.problema, .geral { background: var(--folha); border: 1px solid var(--alerta); color: var(--alerta); border-radius: 0.9rem; padding: 0.6rem 0.9rem; margin: 0 0 0.9rem; }
+.problema { background: var(--folha); }
+.problema, .geral { border: 1px solid var(--alerta); color: var(--alerta); border-radius: 0.9rem; padding: 0.6rem 0.9rem; margin: 0 0 0.9rem; }
 a { color: var(--cor); overflow-wrap: anywhere; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; max-height: 12rem; overflow: auto; margin: 0.5rem 0; }
 pre.log { max-height: 22rem; background: var(--folha); padding: 0.75rem; border-radius: 0.9rem; }
@@ -188,8 +207,8 @@ meter, progress { appearance: none; display: block; width: 100%; height: 0.5rem;
   .centro h1 { margin: 0.25rem 0 0.75rem; }
   .inicio > .centro:only-child { grid-column: 1 / -1; }
   .relogio { display: block; }
-  .medidas { grid-template-columns: 1fr; gap: 0.4rem; padding: 0.6rem; background: var(--folha); }
-  .medida { background: none; display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 0.55rem 0.8rem; }
+  .medidas { grid-template-columns: 1fr; gap: 0.4rem; padding: 0.6rem; background: var(--vidro); backdrop-filter: var(--fosco); box-shadow: inset 0 0 0 1px var(--borda-vidro); }
+  .medida { background: none; backdrop-filter: none; box-shadow: none; display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 0.55rem 0.8rem; }
   .medida h2 { font-size: 0.95rem; font-weight: 600; color: var(--texto); }
   .medida meter, .medida .suave { grid-column: 1 / -1; }
   .medida .suave { display: block; }
@@ -227,3 +246,7 @@ body.tela { display: flex; flex-direction: column; height: 100dvh; }
 .modo label:has(:checked) { border-color: var(--cor); outline: 1px solid var(--cor); }
 .modo input { width: 1.25rem; min-height: 1.25rem; margin: 0; accent-color: var(--cor); }
 .andamento { margin: 0; padding: 0.6rem 0.8rem; border-left: 3px solid var(--cor); border-radius: 0.4rem; background: var(--folha); }
+/* Quem pede menos transparência no aparelho, ou usa navegador sem o filtro,
+   continua com os painéis lisos. */
+@media (prefers-reduced-transparency: reduce) { :root, .pagina { --vidro: var(--folha); --fosco: none; } }
+@supports not (backdrop-filter: blur(1px)) { :root, .pagina { --vidro: var(--folha); } }
