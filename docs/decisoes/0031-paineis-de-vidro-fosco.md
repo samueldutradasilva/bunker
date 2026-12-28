@@ -27,3 +27,6 @@ C, no relógio, nas medidas, na busca, nos atalhos, nos títulos, nos avisos, na
 - O contraste não dá mais para ler da cor declarada. O teste do navegador mede os pontos da tela, com as letras escondidas.
 - Fundo novo precisa passar nessa medida.
 - O filtro usa a placa de vídeo do aparelho. Não foi medido em celular antigo.
+
+## Ajuste em 2026-12-28
+O usuário viu e pediu mais vidro. No Início, o branco caiu de 50% para 30% e o borrão de 12 para 8 px; no escuro, de 40% para 22%. As letras secundárias ficaram mais fortes para compensar. Este é o limite: com 28% nos painéis e 50% nas páginas, sem reforçar as letras, o contraste caiu para 4,05. A barra de baixo fica em 38%, porque passa sobre a parte mais escura das fotos.
