@@ -5,6 +5,7 @@
   python3 tests-navegador/interface.py
 """
 
+import base64
 import os
 import socket
 import subprocess
@@ -55,18 +56,73 @@ CONTRASTE = """() => {
 }"""
 
 
-# O mesmo, para um texto que tem a própria placa.
-CONTRASTE_DA_PLACA = """(texto) => {
+# Cada texto à vista, com a cor dele e o retângulo onde está. O que outra peça
+# cobre fica de fora.
+TEXTOS = """() => {
+  const achados = [];
+  const andar = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (andar.nextNode()) {
+    const no = andar.currentNode, e = no.parentElement;
+    if (!no.data.trim()) continue;
+    const faixa = document.createRange();
+    faixa.selectNodeContents(no);
+    for (const r of faixa.getClientRects()) {
+      if (r.width < 2 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) continue;
+      const livre = [1, r.width / 2, r.width - 1].every((x) => {
+        const dono = document.elementFromPoint(r.x + x, r.y + r.height / 2);
+        return dono && (e.contains(dono) || dono.contains(e));
+      });
+      if (!livre) continue;
+      achados.push({ texto: no.data.trim(), cor: getComputedStyle(e).color, x: r.x, y: r.y, l: r.width, a: r.height });
+    }
+  }
+  return achados;
+}"""
+
+# Some com as letras e os desenhos, para fotografar só o que está atrás deles.
+SEM_LETRAS = """() => {
+  const folha = new CSSStyleSheet();
+  folha.replaceSync("* { color: transparent !important; transition: none !important; } .casca svg, .barra svg { visibility: hidden; }");
+  document.adoptedStyleSheets = [folha];
+}"""
+
+# O pior contraste, ponto a ponto, entre cada texto e a foto sem letras.
+PIOR_TEXTO = """async ([foto, textos]) => {
+  const bytes = Uint8Array.from(atob(foto), (c) => c.charCodeAt(0));
+  const imagem = await createImageBitmap(new Blob([bytes]));
+  const tela = new OffscreenCanvas(imagem.width, imagem.height).getContext("2d");
+  tela.drawImage(imagem, 0, 0);
   const luz = (cor) => {
-    const [r, g, b] = cor.match(/[\\d.]+/g).map((v) => v / 255)
+    const [r, g, b] = cor.map((v) => v / 255)
       .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const e = getComputedStyle(texto);
-  const [a, b] = [luz(e.color), luz(e.backgroundColor)];
-  if (/, 0\\)$/.test(e.backgroundColor)) return 0;
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  let pior = [99, ""];
+  for (const t of textos) {
+    const a = luz(t.cor.match(/[\\d.]+/g).slice(0, 3).map(Number));
+    const p = tela.getImageData(Math.ceil(t.x), Math.ceil(t.y), Math.max(1, Math.floor(t.l) - 1), Math.max(1, Math.floor(t.a) - 1)).data;
+    for (let i = 0; i < p.length; i += 4) {
+      const b = luz([p[i], p[i + 1], p[i + 2]]);
+      const c = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (c < pior[0]) pior = [c, t.texto];
+    }
+  }
+  return pior;
 }"""
+
+
+def pior_texto(pagina):
+    """O contraste como sai na tela: conta transparência, borrão e foto."""
+    textos = pagina.evaluate(TEXTOS)
+    assert textos, "nenhum texto à vista"
+    pagina.evaluate(SEM_LETRAS)
+    foto = base64.b64encode(pagina.screenshot(animations="disabled")).decode()
+    pagina.evaluate("document.adoptedStyleSheets = []")
+    limpa = pagina.context.new_page()
+    try:
+        return limpa.evaluate(PIOR_TEXTO, [foto, textos])
+    finally:
+        limpa.close()
 
 
 def ir(pagina, secao):
@@ -378,6 +434,8 @@ def main():
                     contraste = pagina.evaluate(CONTRASTE)
                     assert contraste >= 4.5, f"{nome}, {esquema}: contraste {contraste:.2f}"
                     pagina.wait_for_timeout(100)
+                    contraste, texto = pior_texto(pagina)
+                    assert contraste >= 4.5, f"{nome}, {esquema}, {texto}: {contraste:.2f}"
                     pagina.screenshot(path=SAIDA / f"fundo-{nome.lower()}-{esquema}.png")
             # As fotos: a do dia e a da noite, e o texto solto com placa atrás.
             for esquema, fim in [("light", ""), ("dark", "-noite")]:
@@ -392,12 +450,27 @@ def main():
                     if nome == "Mar":
                         pagina.screenshot(path=SAIDA / f"ajustes-fotos-{esquema}.png")
                     ir(pagina, "Início")
-                    titulo = pagina.get_by_role("heading", name="Seus apps e máquinas")
-                    contraste = pagina.evaluate(CONTRASTE_DA_PLACA, titulo.element_handle())
-                    assert contraste >= 4.5, f"{nome} (foto), {esquema}: {contraste:.2f}"
+                    expect(pagina.get_by_role("heading", name="Seus apps e máquinas")).to_be_visible()
+                    # O vidro deixa a foto passar: a medida é nos pontos da tela.
+                    assert pagina.locator(".atalho").first.evaluate(
+                        "e => getComputedStyle(e).backdropFilter").startswith("blur"), "o vidro sumiu"
+                    for largura, altura in [(1280, 800), (390, 844)]:
+                        pagina.set_viewport_size({"width": largura, "height": altura})
+                        pagina.wait_for_timeout(200)
+                        contraste, texto = pior_texto(pagina)
+                        assert contraste >= 4.5, f"{nome} (foto), {esquema}, {largura}, {texto}: {contraste:.2f}"
                     pagina.screenshot(path=SAIDA / f"foto-{nome.lower()}-{esquema}.png")
+            # Em Ajustes, o pé escuro da foto fica atrás do texto.
             pagina.emulate_media(color_scheme="light")
             pagina.set_viewport_size({"width": 1280, "height": 800})
+            ir(pagina, "Ajustes")
+            for nome in ["Morros", "Montanhas"]:
+                pagina.get_by_role("radio", name=f"{nome} (foto)").check(force=True)
+                pagina.wait_for_timeout(300)
+                contraste, texto = pior_texto(pagina)
+                assert contraste >= 4.5, f"Ajustes, {nome} (foto), {texto}: {contraste:.2f}"
+            pagina.get_by_role("radio", name="Dunas (foto)").check(force=True)
+            ir(pagina, "Início")
             pagina.screenshot(path=SAIDA / "foto-computador.png")
             pagina.emulate_media(color_scheme="dark")
             pagina.screenshot(path=SAIDA / "foto-computador-escuro.png")
